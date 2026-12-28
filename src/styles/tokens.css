@@ -75,6 +75,12 @@
   --app-switch-thumb: #ffffff;
   --app-scrim: rgb(15 23 42 / 45%);
 
+  /* Gold Shimmer Accent (Light) */
+  --app-gold-start: #9a5b04;
+  --app-gold-mid: #d97706;
+  --app-gold-end: #f59e0b;
+  --app-gold-text: #a15c07;
+
   /* Accent Swatch Previews (Light) */
   --app-swatch-cobalt: #2563eb;
   --app-swatch-sakura: #d43261;
@@ -198,6 +204,12 @@
   --app-on-danger: #ffffff;
   --app-switch-thumb: #ffffff;
   --app-scrim: rgb(4 8 18 / 65%);
+
+  /* Gold Shimmer Accent (Dark) */
+  --app-gold-start: #d99b26;
+  --app-gold-mid: #fde68a;
+  --app-gold-end: #f5c451;
+  --app-gold-text: #f5c451;
 
   /* Accent Swatch Previews (Dark) */
   --app-swatch-cobalt: #60a5fa;

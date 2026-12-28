@@ -19,6 +19,7 @@ export {
 export {
   ConfirmDialog,
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -27,7 +28,10 @@ export {
   DialogTitle,
   DialogTrigger,
   type ConfirmDialogProps,
+  type DialogBodyProps,
   type DialogContentProps,
+  type DialogFooterProps,
+  type DialogHeaderProps,
   type DialogSize,
 } from './Dialog.js'
 export {
@@ -103,7 +107,7 @@ export {
   type StageProgressStep,
 } from './AppStageProgress.js'
 export { AppErrorBoundary, type AppErrorBoundaryProps } from './AppErrorBoundary.js'
-export { AppStatCard, type AppStatCardProps } from './AppStatCard.js'
+export { AppStatCard, type AppStatCardProps, type AppStatCardValueEmphasis } from './AppStatCard.js'
 export { AppCodeBlock, type AppCodeBlockProps } from './AppCodeBlock.js'
 export { AppFormValidationFeedback, type AppFormValidationFeedbackProps } from './AppFormValidationFeedback.js'
 export { AppResponsivePage, type AppResponsivePageProps, type ResponsivePageMeasure } from './AppResponsivePage.js'

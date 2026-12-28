@@ -3,7 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
-import { AppScrollArea } from './AppScrollArea.js'
+import { AppScrollArea, type AppScrollAreaProps } from './AppScrollArea.js'
 import { Button } from './Button.js'
 
 export const Dialog = DialogPrimitive.Root
@@ -39,6 +39,7 @@ export interface DialogContentProps extends React.ComponentPropsWithoutRef<typeo
   mobileSheet?: boolean
   sheetBreakpoint?: 'sm' | 'md'
   scrollable?: boolean
+  stickyLayout?: boolean
   showSheetHandle?: boolean
   size?: DialogSize
 }
@@ -52,6 +53,7 @@ export function DialogContent({
   mobileSheet = true,
   sheetBreakpoint = 'sm',
   scrollable = true,
+  stickyLayout = false,
   showSheetHandle = false,
   size = 'md',
   ...props
@@ -60,7 +62,7 @@ export function DialogContent({
   const resolvedCloseLabel = closeLabel ?? messages.common.close
 
   const isDrawer = motion === 'drawer-left'
-  const wrapScroll = scrollable && !isDrawer
+  const wrapScroll = scrollable && !stickyLayout && !isDrawer
 
   return (
     <DialogPrimitive.Portal>
@@ -107,7 +109,7 @@ export function DialogContent({
         {showClose && (
           <DialogPrimitive.Close
             aria-label={resolvedCloseLabel}
-            className="absolute right-3 top-3 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
+            className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
           >
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
@@ -117,8 +119,39 @@ export function DialogContent({
   )
 }
 
-export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('space-y-1.5 pr-10', className)} {...props} />
+export interface DialogHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
+  sticky?: boolean
+}
+
+export function DialogHeader({ className, sticky = false, ...props }: DialogHeaderProps) {
+  return (
+    <div
+      data-sticky={sticky ? 'true' : undefined}
+      className={cn(
+        'space-y-1.5',
+        sticky
+          ? 'shrink-0 border-b border-[var(--app-border)] bg-[var(--app-surface-raised)] px-4 pt-4 pb-3.5 pr-14 sm:px-6 sm:pt-5'
+          : 'pr-10',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export type DialogBodyProps = AppScrollAreaProps
+
+export function DialogBody({ className, viewportClassName, children, ...props }: DialogBodyProps) {
+  return (
+    <AppScrollArea
+      data-slot="dialog-body"
+      className={cn('flex-1 min-h-0', className)}
+      viewportClassName={cn('px-4 py-4 sm:px-6', viewportClassName)}
+      {...props}
+    >
+      {children}
+    </AppScrollArea>
+  )
 }
 
 export function DialogTitle({ className, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>) {
@@ -142,8 +175,24 @@ export function DialogDescription({
   )
 }
 
-export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('mt-5 flex flex-wrap items-center justify-end gap-2.5', className)} {...props} />
+export interface DialogFooterProps extends React.HTMLAttributes<HTMLDivElement> {
+  sticky?: boolean
+}
+
+export function DialogFooter({ className, sticky = false, ...props }: DialogFooterProps) {
+  return (
+    <div
+      data-sticky={sticky ? 'true' : undefined}
+      className={cn(
+        'flex flex-wrap items-center justify-end gap-2.5',
+        sticky
+          ? 'shrink-0 mt-0 border-t border-[var(--app-border)] bg-[var(--app-surface-raised)] px-4 py-3.5 sm:px-6'
+          : 'mt-5',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 export interface ConfirmDialogProps {
