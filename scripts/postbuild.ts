@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, 'dist')
 
-const cssFiles = [
+const cssFiles: ReadonlyArray<readonly [string, string]> = [
   ['src/styles/tokens.css', 'dist/tokens.css'],
   ['src/styles/styles.css', 'dist/styles.css'],
 ]

@@ -41,11 +41,11 @@
   ],
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/postbuild.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun run scripts/postbuild.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings=0 src tests scripts",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.mjs\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.mjs\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.ts\"",
     "test": "vitest run",
     "check:all": "bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build"
   },
