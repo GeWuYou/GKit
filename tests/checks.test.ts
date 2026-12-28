@@ -180,6 +180,8 @@ export function Dashboard() {
             <button><span className="sr-only">Close</span><X /></button>
             <Button asChild><a href="/docs">Docs</a></Button>
             <div role="button" tabIndex={0} onClick={() => {}} onKeyDown={() => {}}>OK</div>
+            <EmptyState title="No items" />
+            <PageHeader title="Title" />
           </div>
         )
       }

@@ -97,4 +97,20 @@ describe('WorkbenchTabStrip', () => {
     fireEvent.keyDown(input, { altKey: true, code: 'Digit2' })
     expect(onSelect).not.toHaveBeenCalled()
   })
+
+  it('closes actions menu cleanly on Escape without refocusing the trigger tooltip', () => {
+    render(
+      <WorkbenchUiProvider locale="en">
+        <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="queues" onSelect={vi.fn()} onClose={vi.fn()} />
+      </WorkbenchUiProvider>,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Tab bar actions' })
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).not.toBe(trigger)
+  })
 })

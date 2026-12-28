@@ -302,7 +302,11 @@ export function WorkbenchTabStrip({
                 </Button>
               </DropdownMenuTrigger>
             </Tooltip>
-            <DropdownMenuContent align="end" className="min-w-[11rem]">
+            <DropdownMenuContent
+              align="end"
+              className="min-w-[11rem]"
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
               {onClose && (
                 <DropdownMenuItem
                   disabled={!canCloseCurrent}

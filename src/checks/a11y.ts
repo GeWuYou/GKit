@@ -258,7 +258,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       }
     }
 
-    if (forbidNativeTitle && tag !== 'iframe' && getJsxAttribute(attributes, 'title')) {
+    if (forbidNativeTitle && /^[a-z]/.test(tag) && tag !== 'iframe' && getJsxAttribute(attributes, 'title')) {
       violations.push({
         rule: 'no-native-title',
         file: normalized,

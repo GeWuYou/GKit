@@ -62,6 +62,7 @@ export function AppHorizontalScroll({
   const trackElRef = useRef<HTMLDivElement | null>(null)
   const activeItemRef = useRef<HTMLElement | null>(null)
   const pendingActiveRef = useRef(false)
+  const lastSizeRef = useRef<{ root: number; inner: number }>({ root: 0, inner: 0 })
   const [overflowLeft, setOverflowLeft] = useState(false)
   const [overflowRight, setOverflowRight] = useState(false)
 
@@ -165,7 +166,15 @@ export function AppHorizontalScroll({
 
     let resizeObserver: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(reconcile)
+      resizeObserver = new ResizeObserver(() => {
+        const nextRoot = root.clientWidth
+        const nextInner = inner.scrollWidth
+        if (nextRoot !== lastSizeRef.current.root || nextInner !== lastSizeRef.current.inner) {
+          lastSizeRef.current = { root: nextRoot, inner: nextInner }
+          pendingActiveRef.current = true
+        }
+        reconcile()
+      })
       resizeObserver.observe(root)
       resizeObserver.observe(inner)
     }
