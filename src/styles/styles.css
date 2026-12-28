@@ -351,12 +351,14 @@ body {
 }
 
 .app-dialog-motion[data-state='open'],
-.app-sheet-motion[data-state='open'] {
+.app-sheet-motion[data-state='open'],
+.app-sheet-motion-md[data-state='open'] {
   animation: app-dialog-in var(--app-motion-panel) var(--app-motion-easing) forwards;
 }
 
 .app-dialog-motion[data-state='closed'],
-.app-sheet-motion[data-state='closed'] {
+.app-sheet-motion[data-state='closed'],
+.app-sheet-motion-md[data-state='closed'] {
   animation: app-dialog-out var(--app-motion-ui) var(--app-motion-easing-exit) forwards;
 }
 
@@ -373,6 +375,15 @@ body {
     animation: app-sheet-in-bottom var(--app-motion-panel) var(--app-motion-easing) forwards;
   }
   .app-sheet-motion[data-state='closed'] {
+    animation: app-sheet-out-bottom var(--app-motion-ui) var(--app-motion-easing-exit) forwards;
+  }
+}
+
+@media (width < 768px) {
+  .app-sheet-motion-md[data-state='open'] {
+    animation: app-sheet-in-bottom var(--app-motion-panel) var(--app-motion-easing) forwards;
+  }
+  .app-sheet-motion-md[data-state='closed'] {
     animation: app-sheet-out-bottom var(--app-motion-ui) var(--app-motion-easing-exit) forwards;
   }
 }

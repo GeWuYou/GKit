@@ -22,11 +22,22 @@ const DIALOG_SIZE_CLASS: Record<DialogSize, string> = {
   '5xl': 'sm:max-w-5xl',
 }
 
+const DIALOG_SIZE_CLASS_MD: Record<DialogSize, string> = {
+  compact: 'md:max-w-md',
+  sm: 'md:max-w-lg',
+  md: 'md:max-w-[34rem]',
+  lg: 'md:max-w-xl',
+  xl: 'md:max-w-2xl',
+  '2xl': 'md:max-w-3xl',
+  '5xl': 'md:max-w-5xl',
+}
+
 export interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   showClose?: boolean
   closeLabel?: string
   motion?: 'dialog' | 'drawer-left'
   mobileSheet?: boolean
+  sheetBreakpoint?: 'sm' | 'md'
   scrollable?: boolean
   showSheetHandle?: boolean
   size?: DialogSize
@@ -39,6 +50,7 @@ export function DialogContent({
   closeLabel,
   motion = 'dialog',
   mobileSheet = true,
+  sheetBreakpoint = 'sm',
   scrollable = true,
   showSheetHandle = false,
   size = 'md',
@@ -59,10 +71,15 @@ export function DialogContent({
           isDrawer
             ? 'left-0 top-0 bottom-0 max-h-none rounded-none rounded-r-2xl border-l-0 border-y-0 app-drawer-motion-left'
             : mobileSheet
-              ? cn(
-                  'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[92vw] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion',
-                  DIALOG_SIZE_CLASS[size],
-                )
+              ? sheetBreakpoint === 'md'
+                ? cn(
+                    'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[92vw] md:max-h-[88dvh] md:rounded-2xl md:border md:pb-0 app-sheet-motion-md',
+                    DIALOG_SIZE_CLASS_MD[size],
+                  )
+                : cn(
+                    'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[92vw] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion',
+                    DIALOG_SIZE_CLASS[size],
+                  )
               : cn(
                   'left-1/2 top-1/2 w-[92vw] max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl app-dialog-motion',
                   DIALOG_SIZE_CLASS[size],
@@ -74,7 +91,10 @@ export function DialogContent({
         {showSheetHandle && mobileSheet && !isDrawer && (
           <div
             aria-hidden="true"
-            className="mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-[var(--app-border-strong)] sm:hidden shrink-0"
+            className={cn(
+              'mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-[var(--app-border-strong)] shrink-0',
+              sheetBreakpoint === 'md' ? 'md:hidden' : 'sm:hidden',
+            )}
           />
         )}
         {wrapScroll ? (

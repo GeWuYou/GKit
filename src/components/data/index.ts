@@ -3,10 +3,18 @@ export {
   AppDataTableDisplayContext,
   useAppDataTableCompact,
   type AppDataTableDisplayContextValue,
+  type AppDataTableExpandable,
   type AppDataTablePagination,
   type AppDataTableProps,
+  type AppDataTableSort,
   type RowDataAttributes,
 } from './AppDataTable.js'
+export {
+  useDataTableSelection,
+  type AppDataTableSelection,
+  type DataTableRowKey,
+  type DataTableSelectionController,
+} from './useDataTableSelection.js'
 export {
   AppFloatingBatchBar,
   type AppFloatingBatchBarProps,
@@ -18,7 +26,12 @@ export { AppRowActions, type AppRowActionsProps, type RowActionItem } from './Ap
 export { AppItemActionsMenu, type AppItemActionsMenuProps, type ItemActionMenuItem } from './AppItemActionsMenu.js'
 export { AppRefreshActions, type AppRefreshActionsProps } from './AppRefreshActions.js'
 export { AppListPanel, type AppListPanelProps } from './AppListPanel.js'
-export { AppListFilterToolbar, type AppListFilterToolbarProps, type QuickFilterOption } from './AppListFilterToolbar.js'
+export {
+  AppListFilterToolbar,
+  type AppListFilterToolbarProps,
+  type MobileFilterSheetConfig,
+  type QuickFilterOption,
+} from './AppListFilterToolbar.js'
 export { AppAppliedFilters, type AppAppliedFiltersProps, type AppliedFilterChip } from './AppAppliedFilters.js'
 export { AppTableColumnSettings, type AppTableColumnSettingsProps } from './AppTableColumnSettings.js'
 export {

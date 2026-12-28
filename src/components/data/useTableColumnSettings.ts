@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 export interface DataTableColumn<T> {
   key: string
   label: string
+  /** Optional custom header renderer; falls back to `label`. */
+  headerRender?: () => ReactNode
+  /** Mark column as sortable when paired with `AppDataTable` `sort` and `onSortChange`. */
+  sortable?: boolean
   /** Pinned or required columns cannot be hidden or reordered. */
   required?: boolean
   pinned?: boolean

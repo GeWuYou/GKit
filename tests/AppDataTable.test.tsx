@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { AppDataTable, type DataTableColumn } from '../src/index.js'
+import { AppDataTable, type DataTableColumn, type DataTableRowKey } from '../src/index.js'
 
 interface RowItem {
   id: string
@@ -127,5 +128,138 @@ describe('AppDataTable', () => {
 
     fireEvent.click(rows[2])
     expect(onRowClick).toHaveBeenCalledWith(ROWS[1], 1)
+  })
+
+  it('supports selection with tri-state header, Shift-range, rowCheckable, preserveOffPage, and mobile select-all strip', () => {
+    const onRowClick = vi.fn()
+    const rows: RowItem[] = [
+      { id: '1', name: 'Alpha', status: 'ready' },
+      { id: '2', name: 'Beta', status: 'locked' },
+      { id: '3', name: 'Gamma', status: 'ready' },
+      { id: '4', name: 'Delta', status: 'ready' },
+    ]
+
+    function Harness({ preserveOffPage = true }: { preserveOffPage?: boolean }) {
+      const [selected, setSelected] = useState<DataTableRowKey[]>(['off-page-99'])
+      return (
+        <div>
+          <span data-testid="selected-keys">{selected.join(',')}</span>
+          <AppDataTable
+            columns={COLUMNS}
+            rows={rows}
+            rowKey={(r) => r.id}
+            renderMobileCard={(r) => <div>{r.name}</div>}
+            mobileCardsTestId="sel-mobile"
+            onRowClick={onRowClick}
+            selection={{
+              selectedKeys: selected,
+              onSelectionChange: setSelected,
+              rowCheckable: (r) => r.status !== 'locked',
+              rowSelectionLabel: (r) => `Select ${r.name}`,
+              selectAllLabel: 'Select all items',
+              preserveOffPage,
+            }}
+          />
+        </div>
+      )
+    }
+
+    const { rerender } = render(<Harness preserveOffPage />)
+    const table = screen.getByRole('table')
+    const headerCheckbox = within(table).getByRole('checkbox', { name: 'Select all items' })
+    expect(headerCheckbox).toHaveAttribute('aria-checked', 'false')
+
+    // Mobile select-all strip displays selected count from off-page selection
+    const mobileStrip = screen.getByTestId('sel-mobile-select-all')
+    expect(mobileStrip).toHaveTextContent('Select all items')
+    expect(mobileStrip).toHaveTextContent('1')
+
+    // Locked row checkbox is disabled
+    expect(within(table).getByRole('checkbox', { name: 'Select Beta' })).toBeDisabled()
+
+    // Click Alpha -> indeterminate header, stops propagation to onRowClick
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alpha' }))
+    expect(onRowClick).not.toHaveBeenCalled()
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('off-page-99,1')
+    expect(headerCheckbox).toHaveAttribute('aria-checked', 'mixed')
+
+    // Shift-click Delta selects Gamma & Delta while skipping locked Beta
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Delta' }), { shiftKey: true })
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('off-page-99,1,3,4')
+    expect(headerCheckbox).toHaveAttribute('aria-checked', 'true')
+
+    // Unchecking select-all preserves off-page key when preserveOffPage=true
+    fireEvent.click(headerCheckbox)
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('off-page-99')
+
+    // With preserveOffPage=false, toggling a row drops off-page keys
+    rerender(<Harness preserveOffPage={false} />)
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alpha' }))
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('1')
+  })
+
+  it('supports expandable rows, sortable columns with custom headerRender, and isRowActive highlight', () => {
+    const onRowClick = vi.fn()
+    const onSortChange = vi.fn()
+    const sortableColumns: DataTableColumn<RowItem>[] = [
+      {
+        key: 'name',
+        label: 'Name',
+        sortable: true,
+        headerRender: () => <span data-testid="custom-name-hdr">Item Name</span>,
+        render: (r) => r.name,
+      },
+      { key: 'status', label: 'Status', render: (r) => r.status },
+    ]
+
+    function ExpandHarness() {
+      const [expanded, setExpanded] = useState<DataTableRowKey[]>([])
+      return (
+        <AppDataTable
+          columns={sortableColumns}
+          rows={ROWS}
+          rowKey={(r) => r.id}
+          renderMobileCard={(r) => <div>{r.name}</div>}
+          mobileCardsTestId="exp-mobile"
+          onRowClick={onRowClick}
+          isRowActive={(r) => r.id === '2'}
+          sort={{ key: 'name', direction: 'asc' }}
+          onSortChange={onSortChange}
+          expandable={{
+            expandedRowKeys: expanded,
+            onExpandedRowKeysChange: setExpanded,
+            isRowExpandable: (r) => r.id !== '3',
+            renderExpandedRow: (r) => <div data-testid={`detail-${r.id}`}>Details for {r.name}</div>,
+            expandLabel: (r) => `Expand ${r.name}`,
+            collapseLabel: (r) => `Collapse ${r.name}`,
+          }}
+        />
+      )
+    }
+
+    render(<ExpandHarness />)
+    const table = screen.getByRole('table')
+
+    // Sortable column has aria-sort="ascending" and custom headerRender
+    const nameHeader = within(table).getByTestId('custom-name-hdr').closest('th')
+    expect(nameHeader).toHaveAttribute('aria-sort', 'ascending')
+    fireEvent.click(within(table).getByRole('button', { name: 'Item Name' }))
+    expect(onSortChange).toHaveBeenCalledWith('name', 'desc')
+
+    // Row 2 has active highlight attribute
+    const dataRows = within(table).getAllByRole('row')
+    expect(dataRows[2]).toHaveAttribute('data-active', 'true')
+
+    // Row 3 is not expandable; Row 1 expands cleanly without triggering onRowClick
+    expect(within(table).queryByRole('button', { name: 'Expand Gamma' })).toBeNull()
+    const expandAlpha = within(table).getByRole('button', { name: 'Expand Alpha' })
+    expect(expandAlpha).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(expandAlpha)
+    expect(onRowClick).not.toHaveBeenCalled()
+    expect(screen.getByTestId('detail-1')).toHaveTextContent('Details for Alpha')
+    expect(within(table).getByRole('button', { name: 'Collapse Alpha' })).toHaveAttribute('aria-expanded', 'true')
+
+    const expandedCell = screen.getByTestId('detail-1').closest('td')
+    expect(expandedCell).toHaveAttribute('colspan', '3')
   })
 })

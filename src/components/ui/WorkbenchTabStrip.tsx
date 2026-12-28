@@ -5,7 +5,7 @@ import { cn } from '../../lib/cn.js'
 import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppHorizontalScroll } from './AppHorizontalScroll.js'
 import { Button } from './Button.js'
-import { Tooltip, TooltipProvider } from './Controls.js'
+import { Tooltip } from './Controls.js'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -169,205 +169,203 @@ export function WorkbenchTabStrip({
   )
 
   return (
-    <TooltipProvider>
-      <div
-        data-testid={testId}
-        className={cn(
-          'hidden lg:flex h-10 shrink-0 items-center border-b border-[var(--app-border)] bg-[var(--app-surface)]/85 backdrop-blur-sm px-3 lg:px-4 gap-2',
-          className,
-        )}
-      >
-        <AppHorizontalScroll className="min-w-0 flex-1" trackClassName="py-1 px-0.5">
-          <nav aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-8">
-            {tabs.map((tab, idx) => {
-              const active = tab.id === activeId
-              const closable = isTabClosable(tab)
-              const Icon = tab.icon
-              const tabIndex = active || (activeIdx === -1 && idx === 0) ? 0 : -1
-              const closeLabel = formatUiMessage(t.closeTab, { label: tab.label })
-              const pinLabel = formatUiMessage(tab.pinned ? t.unpinTab : t.pinTab, { label: tab.label })
-              const extraDataAttrs = getTabDataAttributes?.(tab) ?? {}
+    <div
+      data-testid={testId}
+      className={cn(
+        'hidden lg:flex h-10 shrink-0 items-center border-b border-[var(--app-border)] bg-[var(--app-surface)]/85 backdrop-blur-sm px-3 lg:px-4 gap-2',
+        className,
+      )}
+    >
+      <AppHorizontalScroll className="min-w-0 flex-1" trackClassName="py-1 px-0.5">
+        <nav aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-8">
+          {tabs.map((tab, idx) => {
+            const active = tab.id === activeId
+            const closable = isTabClosable(tab)
+            const Icon = tab.icon
+            const tabIndex = active || (activeIdx === -1 && idx === 0) ? 0 : -1
+            const closeLabel = formatUiMessage(t.closeTab, { label: tab.label })
+            const pinLabel = formatUiMessage(tab.pinned ? t.unpinTab : t.pinTab, { label: tab.label })
+            const extraDataAttrs = getTabDataAttributes?.(tab) ?? {}
 
-              const selectButton = (
-                <button
-                  ref={(node) => registerTabButton(tab.id, node)}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  aria-keyshortcuts={closable && onClose ? 'Delete' : undefined}
-                  tabIndex={tabIndex}
-                  onClick={() => onSelect(tab.id)}
-                  onKeyDown={(e) => handleTabKeyDown(e, idx, tab)}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 h-full text-xs font-medium whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] rounded-lg',
-                    (closable && onClose) || onTogglePin ? 'pl-2.5 pr-1' : 'px-2.5',
-                  )}
-                >
-                  {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
-                  <span>{tab.label}</span>
-                  {tab.pinned && !onTogglePin && <Pin className="h-2.5 w-2.5 shrink-0 opacity-60" aria-hidden="true" />}
-                  {tab.badge}
-                  {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
-                    <span className="inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full bg-[var(--app-primary-soft-strong)] text-[var(--app-primary-text)] border border-[var(--app-primary-border)] text-[10px] font-semibold tabular-nums">
-                      {tab.badgeCount}
-                    </span>
-                  )}
-                </button>
-              )
+            const selectButton = (
+              <button
+                ref={(node) => registerTabButton(tab.id, node)}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                aria-keyshortcuts={closable && onClose ? 'Delete' : undefined}
+                tabIndex={tabIndex}
+                onClick={() => onSelect(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx, tab)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-full text-xs font-medium whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] rounded-lg',
+                  (closable && onClose) || onTogglePin ? 'pl-2.5 pr-1' : 'px-2.5',
+                )}
+              >
+                {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
+                <span>{tab.label}</span>
+                {tab.pinned && !onTogglePin && <Pin className="h-2.5 w-2.5 shrink-0 opacity-60" aria-hidden="true" />}
+                {tab.badge}
+                {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
+                  <span className="inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full bg-[var(--app-primary-soft-strong)] text-[var(--app-primary-text)] border border-[var(--app-primary-border)] text-[10px] font-semibold tabular-nums">
+                    {tab.badgeCount}
+                  </span>
+                )}
+              </button>
+            )
 
-              return (
-                <div
-                  key={tab.id}
-                  data-horizontal-scroll-item=""
-                  data-workbench-tab={tab.id}
-                  data-active={active ? 'true' : 'false'}
-                  {...extraDataAttrs}
-                  onAuxClick={(e) => {
-                    if (e.button === 1 && closable && onClose) {
-                      e.preventDefault()
-                      onClose(tab.id)
-                    }
-                  }}
-                  className={cn(
-                    'group inline-flex items-center gap-0.5 rounded-lg border transition-colors shrink-0 h-8',
-                    active
-                      ? 'border-[var(--app-primary-border)] bg-[var(--app-primary-soft)] text-[var(--app-primary-text)] shadow-2xs'
-                      : 'border-transparent text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)]',
-                  )}
-                >
-                  {tab.tooltip ? (
-                    <Tooltip content={tab.tooltip} side="bottom">
-                      {selectButton}
-                    </Tooltip>
-                  ) : (
-                    selectButton
-                  )}
+            return (
+              <div
+                key={tab.id}
+                data-horizontal-scroll-item=""
+                data-workbench-tab={tab.id}
+                data-active={active ? 'true' : 'false'}
+                {...extraDataAttrs}
+                onAuxClick={(e) => {
+                  if (e.button === 1 && closable && onClose) {
+                    e.preventDefault()
+                    onClose(tab.id)
+                  }
+                }}
+                className={cn(
+                  'group inline-flex items-center gap-0.5 rounded-lg border transition-colors shrink-0 h-8',
+                  active
+                    ? 'border-[var(--app-primary-border)] bg-[var(--app-primary-soft)] text-[var(--app-primary-text)] shadow-2xs'
+                    : 'border-transparent text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)]',
+                )}
+              >
+                {tab.tooltip ? (
+                  <Tooltip content={tab.tooltip} side="bottom">
+                    {selectButton}
+                  </Tooltip>
+                ) : (
+                  selectButton
+                )}
 
-                  {onTogglePin && (
-                    <Tooltip content={pinLabel} side="bottom">
-                      <button
-                        type="button"
-                        aria-label={pinLabel}
-                        aria-pressed={Boolean(tab.pinned)}
-                        onClick={() => onTogglePin(tab.id)}
-                        className={cn(
-                          'inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
-                          !closable && 'mr-0.5',
-                          active
-                            ? 'text-[var(--app-primary-text)]/80 hover:bg-[var(--app-primary-soft-strong)] hover:text-[var(--app-primary-text)]'
-                            : 'text-[var(--app-fg-faint)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-fg)]',
-                        )}
-                      >
-                        {tab.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
-                      </button>
-                    </Tooltip>
-                  )}
+                {onTogglePin && (
+                  <Tooltip content={pinLabel} side="bottom">
+                    <button
+                      type="button"
+                      aria-label={pinLabel}
+                      aria-pressed={Boolean(tab.pinned)}
+                      onClick={() => onTogglePin(tab.id)}
+                      className={cn(
+                        'inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
+                        !closable && 'mr-0.5',
+                        active
+                          ? 'text-[var(--app-primary-text)]/80 hover:bg-[var(--app-primary-soft-strong)] hover:text-[var(--app-primary-text)]'
+                          : 'text-[var(--app-fg-faint)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-fg)]',
+                      )}
+                    >
+                      {tab.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+                    </button>
+                  </Tooltip>
+                )}
 
-                  {closable && onClose && (
-                    <Tooltip content={closeLabel} side="bottom">
-                      <button
-                        type="button"
-                        aria-label={closeLabel}
-                        onClick={() => onClose(tab.id)}
-                        className={cn(
-                          'inline-flex h-6 w-6 mr-0.5 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
-                          active
-                            ? 'text-[var(--app-primary-text)]/80 hover:bg-[var(--app-primary-soft-strong)] hover:text-[var(--app-primary-text)]'
-                            : 'text-[var(--app-fg-faint)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-fg)]',
-                        )}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Tooltip>
-                  )}
-                </div>
-              )
-            })}
-          </nav>
-        </AppHorizontalScroll>
+                {closable && onClose && (
+                  <Tooltip content={closeLabel} side="bottom">
+                    <button
+                      type="button"
+                      aria-label={closeLabel}
+                      onClick={() => onClose(tab.id)}
+                      className={cn(
+                        'inline-flex h-6 w-6 mr-0.5 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
+                        active
+                          ? 'text-[var(--app-primary-text)]/80 hover:bg-[var(--app-primary-soft-strong)] hover:text-[var(--app-primary-text)]'
+                          : 'text-[var(--app-fg-faint)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-fg)]',
+                      )}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+            )
+          })}
+        </nav>
+      </AppHorizontalScroll>
 
-        {trailing && <div className="flex items-center gap-1.5 shrink-0">{trailing}</div>}
+      {trailing && <div className="flex items-center gap-1.5 shrink-0">{trailing}</div>}
 
-        {hasActionsMenu && (
-          <DropdownMenu open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
-            <Tooltip content={t.actionsMenu} side="bottom" disabled={actionsMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="iconSm"
-                  className="h-7 w-7 shrink-0"
-                  aria-label={t.actionsMenu}
-                >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </Tooltip>
-            <DropdownMenuContent
-              align="end"
-              className="min-w-[11rem]"
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              {onClose && (
-                <DropdownMenuItem
-                  disabled={!canCloseCurrent}
-                  onSelect={() => {
-                    if (activeTab && isTabClosable(activeTab)) onClose(activeTab.id)
-                  }}
-                >
-                  {t.closeCurrent}
+      {hasActionsMenu && (
+        <DropdownMenu open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
+          <Tooltip content={t.actionsMenu} side="bottom" disabled={actionsMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="iconSm"
+                className="h-7 w-7 shrink-0"
+                aria-label={t.actionsMenu}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <DropdownMenuContent
+            align="end"
+            className="min-w-[11rem]"
+            onCloseAutoFocus={(event) => event.preventDefault()}
+          >
+            {onClose && (
+              <DropdownMenuItem
+                disabled={!canCloseCurrent}
+                onSelect={() => {
+                  if (activeTab && isTabClosable(activeTab)) onClose(activeTab.id)
+                }}
+              >
+                {t.closeCurrent}
+              </DropdownMenuItem>
+            )}
+            {onCloseLeft && (
+              <DropdownMenuItem
+                disabled={!canCloseLeft}
+                onSelect={() => {
+                  if (activeId !== null) onCloseLeft(activeId)
+                }}
+              >
+                {t.closeLeft}
+              </DropdownMenuItem>
+            )}
+            {onCloseRight && (
+              <DropdownMenuItem
+                disabled={!canCloseRight}
+                onSelect={() => {
+                  if (activeId !== null) onCloseRight(activeId)
+                }}
+              >
+                {t.closeRight}
+              </DropdownMenuItem>
+            )}
+            {onCloseOthers && (
+              <DropdownMenuItem
+                disabled={!canCloseOthers}
+                onSelect={() => {
+                  if (activeId !== null) onCloseOthers(activeId)
+                }}
+              >
+                {t.closeOthers}
+              </DropdownMenuItem>
+            )}
+            {onCloseAll && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!canCloseAll} onSelect={() => onCloseAll()}>
+                  {t.closeAll}
                 </DropdownMenuItem>
-              )}
-              {onCloseLeft && (
-                <DropdownMenuItem
-                  disabled={!canCloseLeft}
-                  onSelect={() => {
-                    if (activeId !== null) onCloseLeft(activeId)
-                  }}
-                >
-                  {t.closeLeft}
+              </>
+            )}
+            {onReopenClosed && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!canReopenClosed} onSelect={() => onReopenClosed()}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{t.reopenClosed}</span>
                 </DropdownMenuItem>
-              )}
-              {onCloseRight && (
-                <DropdownMenuItem
-                  disabled={!canCloseRight}
-                  onSelect={() => {
-                    if (activeId !== null) onCloseRight(activeId)
-                  }}
-                >
-                  {t.closeRight}
-                </DropdownMenuItem>
-              )}
-              {onCloseOthers && (
-                <DropdownMenuItem
-                  disabled={!canCloseOthers}
-                  onSelect={() => {
-                    if (activeId !== null) onCloseOthers(activeId)
-                  }}
-                >
-                  {t.closeOthers}
-                </DropdownMenuItem>
-              )}
-              {onCloseAll && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={!canCloseAll} onSelect={() => onCloseAll()}>
-                    {t.closeAll}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {onReopenClosed && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={!canReopenClosed} onSelect={() => onReopenClosed()}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>{t.reopenClosed}</span>
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-    </TooltipProvider>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
   )
 }

@@ -12,3 +12,10 @@ export {
   type UseCopyWithFeedbackResult,
 } from './useCopyWithFeedback.js'
 export { useMediaQuery } from './useMediaQuery.js'
+export {
+  CONTAINER_BREAKPOINTS,
+  resolveContainerDensity,
+  useContainerDensity,
+  useResponsiveSheetPlacement,
+  type ContainerDensity,
+} from './useContainerDensity.js'
