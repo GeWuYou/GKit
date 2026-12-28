@@ -141,19 +141,30 @@ export interface TooltipProps {
 }
 
 export function Tooltip({ content, children, side = 'right', disabled = false }: TooltipProps) {
-  if (disabled) return <>{children}</>
+  const [open, setOpen] = React.useState(false)
+
+  React.useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
   return (
-    <TooltipPrimitive.Root delayDuration={200}>
+    <TooltipPrimitive.Root
+      delayDuration={200}
+      open={disabled ? false : open}
+      onOpenChange={(next) => setOpen(disabled ? false : next)}
+    >
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content
-          side={side}
-          sideOffset={8}
-          className="z-50 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-raised)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] app-popover-motion"
-        >
-          {content}
-        </TooltipPrimitive.Content>
-      </TooltipPrimitive.Portal>
+      {!disabled && (
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side={side}
+            sideOffset={8}
+            className="z-50 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-raised)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] app-popover-motion"
+          >
+            {content}
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      )}
     </TooltipPrimitive.Root>
   )
 }

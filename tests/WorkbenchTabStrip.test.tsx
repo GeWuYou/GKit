@@ -112,5 +112,9 @@ describe('WorkbenchTabStrip', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).not.toBe(trigger)
+    // Trigger DOM element keeps identity across open -> close -> reopen cycles
+    expect(screen.getByRole('button', { name: 'Tab bar actions' })).toBe(trigger)
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
   })
 })
