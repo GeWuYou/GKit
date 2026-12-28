@@ -22,6 +22,8 @@
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
   --app-header-h: 4rem;
   --app-page-wide: 92rem;
+  --app-page-content-measure: 72rem;
+  --app-page-wide-measure: 92rem;
   --app-radius-control: 0.5rem;
   --app-radius-surface: 0.75rem;
   --app-radius-lg: 1rem;
@@ -180,8 +182,8 @@
   --app-fg-muted: #a4b0c9;
   --app-fg-faint: #8d9bb6;
   --app-border: #28334d;
-  --app-border-strong: #39486b;
-  --app-border-control: #475577;
+  --app-border-strong: #4a5b82;
+  --app-border-control: #5c6d94;
 
   --app-shadow-card: 0 1px 2px rgb(0 0 0 / 28%), 0 10px 28px rgb(0 0 0 / 32%);
   --app-shadow-card-hover: 0 2px 8px rgb(0 0 0 / 36%), 0 16px 36px rgb(0 0 0 / 42%);

@@ -65,6 +65,33 @@ describe('AppDataTable', () => {
     expect(screen.getByText('No records found')).toBeInTheDocument()
   })
 
+  it('suppresses empty state flash while pending is true and dims rows during fetching', () => {
+    const { rerender, container } = render(
+      <AppDataTable
+        columns={COLUMNS}
+        rows={[]}
+        rowKey={(r) => r.id}
+        renderMobileCard={(r) => <div>{r.name}</div>}
+        mobileCardsTestId="items-mobile-cards"
+        pending
+      />,
+    )
+    expect(screen.getByTestId('data-table-pending')).toBeInTheDocument()
+    expect(screen.queryByText('No records found')).toBeNull()
+
+    rerender(
+      <AppDataTable
+        columns={COLUMNS}
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        renderMobileCard={(r) => <div>{r.name}</div>}
+        mobileCardsTestId="items-mobile-cards"
+        fetching
+      />,
+    )
+    expect(container.querySelector('tbody')?.className).toContain('opacity-65')
+  })
+
   it('slices client pagination, applies row class/data attributes, and handles row clicks with index', () => {
     const onRowClick = vi.fn()
     const onPageChange = vi.fn()

@@ -10,6 +10,18 @@ export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 
+export type DialogSize = 'compact' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '5xl'
+
+const DIALOG_SIZE_CLASS: Record<DialogSize, string> = {
+  compact: 'sm:max-w-md',
+  sm: 'sm:max-w-lg',
+  md: 'sm:max-w-[34rem]',
+  lg: 'sm:max-w-xl',
+  xl: 'sm:max-w-2xl',
+  '2xl': 'sm:max-w-3xl',
+  '5xl': 'sm:max-w-5xl',
+}
+
 export interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   showClose?: boolean
   closeLabel?: string
@@ -17,6 +29,7 @@ export interface DialogContentProps extends React.ComponentPropsWithoutRef<typeo
   mobileSheet?: boolean
   scrollable?: boolean
   showSheetHandle?: boolean
+  size?: DialogSize
 }
 
 export function DialogContent({
@@ -28,6 +41,7 @@ export function DialogContent({
   mobileSheet = true,
   scrollable = true,
   showSheetHandle = false,
+  size = 'md',
   ...props
 }: DialogContentProps) {
   const { messages } = useWorkbenchUi()
@@ -45,8 +59,14 @@ export function DialogContent({
           isDrawer
             ? 'left-0 top-0 bottom-0 max-h-none rounded-none rounded-r-2xl border-l-0 border-y-0 app-drawer-motion-left'
             : mobileSheet
-              ? 'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[min(92vw,34rem)] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion'
-              : 'left-1/2 top-1/2 w-[min(92vw,34rem)] max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl app-dialog-motion',
+              ? cn(
+                  'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[92vw] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion',
+                  DIALOG_SIZE_CLASS[size],
+                )
+              : cn(
+                  'left-1/2 top-1/2 w-[92vw] max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl app-dialog-motion',
+                  DIALOG_SIZE_CLASS[size],
+                ),
           className,
         )}
         {...props}

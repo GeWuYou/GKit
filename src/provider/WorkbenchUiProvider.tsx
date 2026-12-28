@@ -77,6 +77,41 @@ export interface WorkbenchUiMessages {
     reopenClosed: string
     actionsMenu: string
   }
+  appearance: {
+    title: string
+    mode: string
+    light: string
+    dark: string
+    accent: string
+    presets: {
+      cobalt: string
+      sakura: string
+      astral: string
+      emerald: string
+    }
+  }
+  commandPalette: {
+    title: string
+    placeholder: string
+    empty: string
+  }
+  codeBlock: {
+    copyCode: string
+    copied: string
+  }
+  tagInput: {
+    add: string
+    remove: string
+    placeholder: string
+    duplicate: string
+    length: string
+    limit: string
+    suggestions: string
+  }
+  errorBoundary: {
+    title: string
+    retry: string
+  }
 }
 
 export type WorkbenchUiMessagesOverride = {
@@ -88,6 +123,13 @@ export type WorkbenchUiMessagesOverride = {
   pagination?: Partial<WorkbenchUiMessages['pagination']>
   dataTable?: Partial<WorkbenchUiMessages['dataTable']>
   workspaceTabs?: Partial<WorkbenchUiMessages['workspaceTabs']>
+  appearance?: Omit<Partial<WorkbenchUiMessages['appearance']>, 'presets'> & {
+    presets?: Partial<WorkbenchUiMessages['appearance']['presets']>
+  }
+  commandPalette?: Partial<WorkbenchUiMessages['commandPalette']>
+  codeBlock?: Partial<WorkbenchUiMessages['codeBlock']>
+  tagInput?: Partial<WorkbenchUiMessages['tagInput']>
+  errorBoundary?: Partial<WorkbenchUiMessages['errorBoundary']>
 }
 
 export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
@@ -164,6 +206,41 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     closeAll: 'Close all tabs',
     reopenClosed: 'Reopen closed tab',
     actionsMenu: 'Tab bar actions',
+  },
+  appearance: {
+    title: 'Appearance',
+    mode: 'Theme mode',
+    light: 'Light',
+    dark: 'Dark',
+    accent: 'Accent color',
+    presets: {
+      cobalt: 'Cobalt',
+      sakura: 'Sakura',
+      astral: 'Astral',
+      emerald: 'Emerald',
+    },
+  },
+  commandPalette: {
+    title: 'Command palette',
+    placeholder: 'Search pages, workspaces, or actions...',
+    empty: 'No matching commands',
+  },
+  codeBlock: {
+    copyCode: 'Copy code',
+    copied: 'Copied to clipboard',
+  },
+  tagInput: {
+    add: 'Add',
+    remove: 'Remove {tag}',
+    placeholder: 'Type and press Enter...',
+    duplicate: 'Tag already exists',
+    length: 'Tag exceeds maximum length',
+    limit: 'Maximum number of tags reached',
+    suggestions: 'Suggested tags',
+  },
+  errorBoundary: {
+    title: 'Something went wrong',
+    retry: 'Try again',
   },
 }
 
@@ -242,6 +319,41 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     reopenClosed: '重新打开已关闭标签',
     actionsMenu: '标签栏操作',
   },
+  appearance: {
+    title: '外观与主题',
+    mode: '显示模式',
+    light: '浅色',
+    dark: '深色',
+    accent: '强调色',
+    presets: {
+      cobalt: '钴蓝',
+      sakura: '樱粉',
+      astral: '星紫',
+      emerald: '翠绿',
+    },
+  },
+  commandPalette: {
+    title: '快捷命令',
+    placeholder: '搜索页面、工作区或操作...',
+    empty: '没有匹配的命令',
+  },
+  codeBlock: {
+    copyCode: '复制代码',
+    copied: '已复制到剪贴板',
+  },
+  tagInput: {
+    add: '添加',
+    remove: '移除 {tag}',
+    placeholder: '输入内容后按回车添加...',
+    duplicate: '该标签已存在',
+    length: '标签长度超出限制',
+    limit: '已达到最大标签数量',
+    suggestions: '推荐标签',
+  },
+  errorBoundary: {
+    title: '页面渲染出现异常',
+    retry: '重试',
+  },
 }
 
 export interface WorkbenchUiContextValue {
@@ -273,6 +385,15 @@ function mergeMessages(base: WorkbenchUiMessages, override?: WorkbenchUiMessages
     pagination: { ...base.pagination, ...override.pagination },
     dataTable: { ...base.dataTable, ...override.dataTable },
     workspaceTabs: { ...base.workspaceTabs, ...override.workspaceTabs },
+    appearance: {
+      ...base.appearance,
+      ...override.appearance,
+      presets: { ...base.appearance.presets, ...override.appearance?.presets },
+    },
+    commandPalette: { ...base.commandPalette, ...override.commandPalette },
+    codeBlock: { ...base.codeBlock, ...override.codeBlock },
+    tagInput: { ...base.tagInput, ...override.tagInput },
+    errorBoundary: { ...base.errorBoundary, ...override.errorBoundary },
   }
 }
 

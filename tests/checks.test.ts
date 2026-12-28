@@ -153,6 +153,21 @@ export function Dashboard() {
     // iframe title should not be flagged
     expect(strictViolations.filter((v) => v.rule === 'no-native-title')).toHaveLength(1)
 
+    // Nested TooltipProvider check
+    const nestedTip = `export function Sub() { return <TooltipProvider><div /></TooltipProvider> }`
+    expect(
+      checkA11yFile('src/components/Sub.tsx', nestedTip, {
+        forbidNestedTooltipProvider: true,
+        tooltipProviderRootFiles: ['src/app/AppShell.tsx'],
+      }).map((v) => v.rule),
+    ).toEqual(['no-nested-tooltip-provider'])
+    expect(
+      checkA11yFile('src/app/AppShell.tsx', nestedTip, {
+        forbidNestedTooltipProvider: true,
+        tooltipProviderRootFiles: ['src/app/AppShell.tsx'],
+      }),
+    ).toEqual([])
+
     // Exempt file returns empty
     expect(checkA11yFile('src/modules/Bad.tsx', badCode, { exemptFiles: ['src/modules/Bad.tsx'] })).toEqual([])
 

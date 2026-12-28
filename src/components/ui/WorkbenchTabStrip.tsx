@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Pin, PinOff, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
@@ -87,6 +87,7 @@ export function WorkbenchTabStrip({
   const { messages } = useWorkbenchUi()
   const t = messages.workspaceTabs
   const tabButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
 
   const registerTabButton = useCallback((id: string, node: HTMLButtonElement | null) => {
     if (node) tabButtonRefs.current.set(id, node)
@@ -177,7 +178,7 @@ export function WorkbenchTabStrip({
         )}
       >
         <AppHorizontalScroll className="min-w-0 flex-1" trackClassName="py-1 px-0.5">
-          <nav aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-2">
+          <nav aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-8">
             {tabs.map((tab, idx) => {
               const active = tab.id === activeId
               const closable = isTabClosable(tab)
@@ -287,8 +288,8 @@ export function WorkbenchTabStrip({
         {trailing && <div className="flex items-center gap-1.5 shrink-0">{trailing}</div>}
 
         {hasActionsMenu && (
-          <DropdownMenu>
-            <Tooltip content={t.actionsMenu} side="bottom">
+          <DropdownMenu open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
+            <Tooltip content={t.actionsMenu} side="bottom" disabled={actionsMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"

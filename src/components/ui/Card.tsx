@@ -17,8 +17,12 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
   )
 }
 
-export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-base font-semibold tracking-tight text-[var(--app-fg)]', className)} {...props} />
+export interface CardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
+  as?: 'h2' | 'h3' | 'h4'
+}
+
+export function CardTitle({ as: Tag = 'h3', className, ...props }: CardTitleProps) {
+  return <Tag className={cn('text-base font-semibold tracking-tight text-[var(--app-fg)]', className)} {...props} />
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

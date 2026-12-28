@@ -7,7 +7,15 @@ export { AppCheckbox, type AppCheckboxProps } from './AppCheckbox.js'
 export { AppSlider, type AppSliderProps } from './AppSlider.js'
 export { Button, buttonVariants, type ButtonProps } from './Button.js'
 export { Badge, badgeVariants, type BadgeProps } from './Badge.js'
-export { Card, CardHeader, CardTitle, CardContent, DomainCard, type DomainCardProps } from './Card.js'
+export {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  DomainCard,
+  type CardTitleProps,
+  type DomainCardProps,
+} from './Card.js'
 export {
   ConfirmDialog,
   Dialog,
@@ -20,6 +28,7 @@ export {
   DialogTrigger,
   type ConfirmDialogProps,
   type DialogContentProps,
+  type DialogSize,
 } from './Dialog.js'
 export {
   DropdownMenu,
@@ -55,9 +64,47 @@ export {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Textarea,
   Tooltip,
   TooltipProvider,
   type EmptyStateProps,
   type PageHeaderProps,
   type TooltipProps,
 } from './Controls.js'
+export { AppToastBanner, type AppToastBannerProps, type ToastMessage } from './AppToastBanner.js'
+export {
+  ACCENT_SWATCHES,
+  AppAppearanceMenu,
+  type AccentPreset,
+  type AppAppearanceMenuProps,
+  type ThemeMode,
+} from './AppAppearanceMenu.js'
+export { AppLocaleMenu, type AppLocaleMenuProps, type LocaleOption } from './AppLocaleMenu.js'
+export {
+  AppConnectionStatusBadge,
+  type AppConnectionStatusBadgeProps,
+  type ConnectionStatus,
+} from './AppConnectionStatusBadge.js'
+export {
+  AppCommandPalette,
+  useCommandPaletteShortcut,
+  type AppCommandPaletteProps,
+  type CommandPaletteItem,
+} from './AppCommandPalette.js'
+export {
+  AppSegmentedControl,
+  type AppSegmentedControlProps,
+  type SegmentedControlOption,
+} from './AppSegmentedControl.js'
+export {
+  AppStageProgress,
+  type AppStageProgressProps,
+  type StageProgressStatus,
+  type StageProgressStep,
+} from './AppStageProgress.js'
+export { AppErrorBoundary, type AppErrorBoundaryProps } from './AppErrorBoundary.js'
+export { AppStatCard, type AppStatCardProps } from './AppStatCard.js'
+export { AppCodeBlock, type AppCodeBlockProps } from './AppCodeBlock.js'
+export { AppFormValidationFeedback, type AppFormValidationFeedbackProps } from './AppFormValidationFeedback.js'
+export { AppResponsivePage, type AppResponsivePageProps, type ResponsivePageMeasure } from './AppResponsivePage.js'
+export { AppTagInput, type AppTagInputProps } from './AppTagInput.js'

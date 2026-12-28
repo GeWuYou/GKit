@@ -3,7 +3,11 @@ import path from 'node:path'
 import ts from 'typescript'
 
 export type A11yRuleId =
-  'icon-only-button-label' | 'no-nested-interactive' | 'no-clickable-non-interactive' | 'no-native-title'
+  | 'icon-only-button-label'
+  | 'no-nested-interactive'
+  | 'no-clickable-non-interactive'
+  | 'no-native-title'
+  | 'no-nested-tooltip-provider'
 
 export interface A11yViolation {
   rule: A11yRuleId
@@ -19,6 +23,10 @@ export interface A11yGovernanceOptions {
   interactiveTags?: readonly string[]
   /** Forbid native HTML `title=` attributes (except on `<iframe>`). Defaults to `false`. */
   forbidNativeTitle?: boolean
+  /** Forbid nested `<TooltipProvider>` outside root shell files. Defaults to `false`. */
+  forbidNestedTooltipProvider?: boolean
+  /** Relative file paths permitted to mount the root `<TooltipProvider>`. */
+  tooltipProviderRootFiles?: readonly string[]
   /** Specific relative file paths (or suffixes) exempt from scanning. */
   exemptFiles?: readonly string[]
 }
@@ -195,6 +203,8 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
   const buttonTags = new Set(options.buttonTags ?? DEFAULT_BUTTON_TAGS)
   const interactiveTags = new Set(options.interactiveTags ?? DEFAULT_INTERACTIVE_TAGS)
   const forbidNativeTitle = options.forbidNativeTitle ?? false
+  const forbidNestedTooltipProvider = options.forbidNestedTooltipProvider ?? false
+  const isTooltipProviderRoot = isExemptFile(normalized, options.tooltipProviderRootFiles ?? [])
 
   const sf = ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const violations: A11yViolation[] = []
@@ -254,6 +264,19 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
         file: normalized,
         line: lineOf(node),
         message: `Native title= attribute on <${tag}> is forbidden; use <AppActionTooltip /> or <Tooltip /> instead`,
+      })
+    }
+
+    if (
+      forbidNestedTooltipProvider &&
+      !isTooltipProviderRoot &&
+      (tag === 'TooltipProvider' || tag === 'Tooltip.Provider' || tag === 'TooltipPrimitive.Provider')
+    ) {
+      violations.push({
+        rule: 'no-nested-tooltip-provider',
+        file: normalized,
+        line: lineOf(node),
+        message: `Redundant <${tag}> outside root shell; mount a single TooltipProvider at the application root`,
       })
     }
   }

@@ -11,3 +11,4 @@ export {
   type UseCopyWithFeedbackOptions,
   type UseCopyWithFeedbackResult,
 } from './useCopyWithFeedback.js'
+export { useMediaQuery } from './useMediaQuery.js'

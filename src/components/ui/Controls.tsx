@@ -35,6 +35,21 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 )
 Input.displayName = 'Input'
 
+/* ── Textarea ───────────────────────────────────────────────────────────── */
+export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  ({ className, ...props }, ref) => (
+    <textarea
+      ref={ref}
+      className={cn(
+        'flex min-h-[4.5rem] w-full rounded-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 py-2 text-sm text-[var(--app-fg)] placeholder:text-[var(--app-fg-faint)] shadow-2xs transition-colors focus-visible:outline-none focus-visible:border-[var(--app-primary)] focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    />
+  ),
+)
+Textarea.displayName = 'Textarea'
+
 /* ── Switch ─────────────────────────────────────────────────────────────── */
 export const Switch = React.forwardRef<
   React.ComponentRef<typeof SwitchPrimitive.Root>,
@@ -171,19 +186,100 @@ export interface EmptyStateProps {
   title: string
   description?: string
   action?: React.ReactNode
+  secondaryAction?: React.ReactNode
+  hint?: React.ReactNode
+  size?: 'sm' | 'md' | 'lg'
+  tone?: 'neutral' | 'primary'
+  reserve?: boolean
+  fill?: boolean
+  minimal?: boolean
+  className?: string
 }
 
-export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+  secondaryAction,
+  hint,
+  size = 'md',
+  tone = 'neutral',
+  reserve = false,
+  fill = false,
+  minimal = false,
+  className,
+}: EmptyStateProps) {
+  if (minimal) {
+    return (
+      <div
+        className={cn(
+          'flex flex-col items-center justify-center text-center px-3 py-4 text-xs text-[var(--app-fg-muted)]',
+          reserve && 'min-h-[var(--app-list-status-min-h)]',
+          fill && 'flex-1 min-h-0',
+          className,
+        )}
+      >
+        <p className="m-0">{title}</p>
+        {description && <p className="mt-1 max-w-md text-[11px] text-[var(--app-fg-faint)]">{description}</p>}
+        {(action || secondaryAction) && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            {action}
+            {secondaryAction}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const paddingClass = size === 'sm' ? 'py-6 px-4' : size === 'lg' ? 'py-12 px-6 sm:py-14 sm:px-10' : 'py-10 px-6'
+  const iconBoxClass =
+    size === 'lg'
+      ? 'h-12 w-12 rounded-2xl mb-4'
+      : size === 'sm'
+        ? 'h-9 w-9 rounded-lg mb-2.5'
+        : 'h-11 w-11 rounded-xl mb-3'
+  const iconToneClass =
+    tone === 'primary'
+      ? 'bg-[var(--app-primary-soft)] border-[var(--app-primary-border)] text-[var(--app-primary-text)]'
+      : 'bg-[var(--app-surface)] border-[var(--app-border)] text-[var(--app-fg-muted)]'
+
   return (
-    <div className="flex flex-col items-center justify-center text-center py-10 px-6 rounded-xl border border-dashed border-[var(--app-border-strong)] bg-[var(--app-surface-muted)]/45">
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-[var(--app-border-strong)] bg-[var(--app-surface-muted)]/45',
+        paddingClass,
+        reserve && 'min-h-[var(--app-list-status-min-h)]',
+        fill && 'flex-1 min-h-0',
+        className,
+      )}
+    >
       {Icon && (
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-fg-muted)] shadow-xs mb-3">
-          <Icon className="h-5 w-5" />
+        <span
+          className={cn('inline-flex items-center justify-center border shadow-xs', iconBoxClass, iconToneClass)}
+          aria-hidden="true"
+        >
+          <Icon className={size === 'lg' ? 'h-5 w-5' : size === 'sm' ? 'h-4 w-4' : 'h-5 w-5'} />
         </span>
       )}
-      <p className="text-sm font-medium text-[var(--app-fg)]">{title}</p>
-      {description && <p className="text-xs text-[var(--app-fg-muted)] mt-1 max-w-md">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      <p className={cn('font-semibold text-[var(--app-fg)]', size === 'lg' ? 'text-base' : 'text-sm')}>{title}</p>
+      {description && (
+        <p
+          className={cn(
+            'text-[var(--app-fg-muted)] leading-relaxed mt-1.5',
+            size === 'lg' ? 'text-sm max-w-lg' : 'text-xs max-w-md',
+          )}
+        >
+          {description}
+        </p>
+      )}
+      {(action || secondaryAction) && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          {action}
+          {secondaryAction}
+        </div>
+      )}
+      {hint && <div className="mt-4 w-full max-w-xl text-left">{hint}</div>}
     </div>
   )
 }

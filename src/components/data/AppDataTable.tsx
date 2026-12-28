@@ -48,6 +48,10 @@ export interface AppDataTableProps<T> {
   responsiveBreakpoint?: 'md' | 'lg'
   mobileGridClassName?: string
   loading?: boolean
+  /** Raw pending flag (e.g. before useDeferredPending) that suppresses empty-state flashes while initial data loads. */
+  pending?: boolean
+  /** Background refetch indicator applied subtly while keeping existing rows visible. */
+  fetching?: boolean
   loadingRows?: number
   error?: string | ReactNode
   onRetry?: () => void
@@ -81,6 +85,8 @@ export function AppDataTable<T>({
   responsiveBreakpoint = 'lg',
   mobileGridClassName,
   loading = false,
+  pending = false,
+  fetching = false,
   loadingRows = 3,
   error,
   onRetry,
@@ -130,6 +136,15 @@ export function AppDataTable<T>({
             <Skeleton key={idx} className="h-11 w-full" />
           ))}
         </div>
+      ) : pending && displayedRows.length === 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="data-table-pending"
+          className="p-4 sm:p-5 min-h-[var(--app-list-status-min-h)]"
+        >
+          <span className="sr-only">{messages.common.loading}</span>
+        </div>
       ) : error ? (
         <div
           role="alert"
@@ -159,6 +174,7 @@ export function AppDataTable<T>({
               className={cn(
                 mobileVisibilityClass,
                 mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3',
+                fetching && 'opacity-65 transition-opacity',
               )}
               data-testid={mobileCardsTestId}
             >
@@ -192,7 +208,7 @@ export function AppDataTable<T>({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--app-border)]">
+              <tbody className={cn('divide-y divide-[var(--app-border)]', fetching && 'opacity-65 transition-opacity')}>
                 {displayedRows.map((row, rowIndex) => {
                   const selected = isRowSelected ? isRowSelected(row, rowIndex) : false
                   const dataAttrs = normalizeDataAttributes(getRowDataAttributes?.(row, rowIndex))
