@@ -1,0 +1,167 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+export type GovernanceRuleId =
+  | 'i18n-key-parity'
+  | 'datetime-locale-helper'
+  | 'no-static-logo-img'
+  | 'no-native-select'
+  | 'no-native-controls'
+  | 'no-native-dialogs'
+  | 'no-hardcoded-a11y-or-toast'
+  | 'table-mobile-fallback'
+  | 'no-raw-table-in-modules'
+  | 'shared-pagination-only'
+  | 'no-raw-hex-in-modules'
+  | 'document-lang-sync'
+  | 'no-explicit-any'
+  | 'a11y-button-img-guard'
+  | 'no-direct-fetch-in-modules'
+
+export interface GovernanceViolation {
+  rule: GovernanceRuleId
+  file: string
+  line?: number
+  message: string
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val)
+}
+
+function extractPlaceholders(str: string): string[] {
+  const found = new Set<string>()
+  const re = /\{([A-Za-z0-9_]+)\}/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(str)) !== null) found.add(match[1])
+  return [...found].sort()
+}
+
+export function checkI18nParity(
+  zhObj: Record<string, unknown>,
+  enObj: Record<string, unknown>,
+  fileLabel = 'src/locales/{zh-CN,en}.ts',
+): GovernanceViolation[] {
+  const violations: GovernanceViolation[] = []
+
+  function walk(a: Record<string, unknown>, b: Record<string, unknown>, prefix: string) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+    for (const key of [...keys].sort()) {
+      const fullKey = prefix ? `${prefix}.${key}` : key
+      const hasA = Object.prototype.hasOwnProperty.call(a, key)
+      const hasB = Object.prototype.hasOwnProperty.call(b, key)
+      if (!hasA) {
+        violations.push({
+          rule: 'i18n-key-parity',
+          file: fileLabel,
+          message: `Missing key "${fullKey}" in zh-CN.ts (present in en.ts)`,
+        })
+        continue
+      }
+      if (!hasB) {
+        violations.push({
+          rule: 'i18n-key-parity',
+          file: fileLabel,
+          message: `Missing key "${fullKey}" in en.ts (present in zh-CN.ts)`,
+        })
+        continue
+      }
+      const valA = a[key]
+      const valB = b[key]
+      if (isPlainObject(valA) && isPlainObject(valB)) {
+        walk(valA, valB, fullKey)
+      } else if (typeof valA === 'string' && typeof valB === 'string') {
+        const phA = extractPlaceholders(valA)
+        const phB = extractPlaceholders(valB)
+        if (phA.join(',') !== phB.join(',')) {
+          violations.push({
+            rule: 'i18n-key-parity',
+            file: fileLabel,
+            message: `Placeholder mismatch at "${fullKey}": zh-CN has [${phA.join(', ')}], en has [${phB.join(', ')}]`,
+          })
+        }
+      } else if (typeof valA !== typeof valB || isPlainObject(valA) !== isPlainObject(valB)) {
+        violations.push({
+          rule: 'i18n-key-parity',
+          file: fileLabel,
+          message: `Type mismatch at "${fullKey}" between zh-CN.ts and en.ts`,
+        })
+      }
+    }
+  }
+
+  walk(zhObj, enObj, '')
+  return violations
+}
+
+export function lineNumberAt(content: string, index: number): number {
+  let line = 1
+  for (let i = 0; i < index && i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 10) line += 1
+  }
+  return line
+}
+
+export function findSingleArgFormatRelativeTimeCalls(content: string): number[] {
+  const lines: number[] = []
+  const re = /\bformatRelativeTime\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(content)) !== null) {
+    const startIdx = match.index
+    const before = content.slice(Math.max(0, startIdx - 20), startIdx)
+    if (/\bfunction\s+$/.test(before)) continue
+
+    let idx = re.lastIndex
+    let depth = 1
+    let topLevelCommas = 0
+    let hasContent = false
+    let quote: string | null = null
+
+    while (idx < content.length && depth > 0) {
+      const ch = content[idx]
+      if (quote) {
+        if (ch === '\\') {
+          idx += 2
+          continue
+        }
+        if (ch === quote) quote = null
+      } else if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch
+        hasContent = true
+      } else if (ch === '(' || ch === '[' || ch === '{') {
+        depth += 1
+        hasContent = true
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth -= 1
+      } else if (ch === ',' && depth === 1) {
+        topLevelCommas += 1
+      } else if (!/\s/.test(ch)) {
+        hasContent = true
+      }
+      idx += 1
+    }
+
+    if (depth === 0 && hasContent && topLevelCommas === 0) {
+      lines.push(lineNumberAt(content, startIdx))
+    }
+  }
+  return lines
+}
+
+export function collectTsSourceFiles(dir: string): string[] {
+  const results: string[] = []
+  if (!fs.existsSync(dir)) return results
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) results.push(...collectTsSourceFiles(fullPath))
+    else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) results.push(fullPath)
+  }
+  return results.sort()
+}
+
+export function matchesAnyPath(relPath: string, patterns: readonly string[]): boolean {
+  return patterns.some((entry) => {
+    const clean = entry.replace(/\\/g, '/')
+    return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
+  })
+}
