@@ -9,6 +9,32 @@ export interface WorkbenchUiMessages {
     confirm: string
     reset: string
     retry: string
+    copy: string
+    copied: string
+    copyFailed: string
+    loading: string
+    refresh: string
+    moreActions: string
+    clearSelection: string
+  }
+  identifier: {
+    view: string
+    copy: string
+    copied: string
+    copyFailed: string
+  }
+  error: {
+    details: string
+    diagnosticId: string
+  }
+  batchBar: {
+    moreActions: string
+    clear: string
+  }
+  refresh: {
+    action: string
+    pending: string
+    degraded: string
   }
   pagination: {
     navLabel: string
@@ -55,6 +81,10 @@ export interface WorkbenchUiMessages {
 
 export type WorkbenchUiMessagesOverride = {
   common?: Partial<WorkbenchUiMessages['common']>
+  identifier?: Partial<WorkbenchUiMessages['identifier']>
+  error?: Partial<WorkbenchUiMessages['error']>
+  batchBar?: Partial<WorkbenchUiMessages['batchBar']>
+  refresh?: Partial<WorkbenchUiMessages['refresh']>
   pagination?: Partial<WorkbenchUiMessages['pagination']>
   dataTable?: Partial<WorkbenchUiMessages['dataTable']>
   workspaceTabs?: Partial<WorkbenchUiMessages['workspaceTabs']>
@@ -67,6 +97,32 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     confirm: 'Confirm',
     reset: 'Reset',
     retry: 'Retry',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Failed to copy',
+    loading: 'Loading...',
+    refresh: 'Refresh',
+    moreActions: 'More actions',
+    clearSelection: 'Clear selection',
+  },
+  identifier: {
+    view: 'View full identifier',
+    copy: 'Copy',
+    copied: 'Copied to clipboard',
+    copyFailed: 'Unable to copy to clipboard',
+  },
+  error: {
+    details: 'Error details',
+    diagnosticId: 'Diagnostic ID',
+  },
+  batchBar: {
+    moreActions: 'More actions',
+    clear: 'Clear selection',
+  },
+  refresh: {
+    action: 'Refresh',
+    pending: 'Refreshing...',
+    degraded: 'Showing cached data; refresh failed',
   },
   pagination: {
     navLabel: 'Pagination',
@@ -118,6 +174,32 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     confirm: '确认',
     reset: '重置',
     retry: '重试',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '复制失败',
+    loading: '加载中...',
+    refresh: '刷新',
+    moreActions: '更多操作',
+    clearSelection: '清除选择',
+  },
+  identifier: {
+    view: '查看完整标识',
+    copy: '复制',
+    copied: '已复制到剪贴板',
+    copyFailed: '无法复制到剪贴板',
+  },
+  error: {
+    details: '错误详情',
+    diagnosticId: '诊断标识',
+  },
+  batchBar: {
+    moreActions: '更多操作',
+    clear: '清除选择',
+  },
+  refresh: {
+    action: '刷新',
+    pending: '正在刷新...',
+    degraded: '当前显示缓存数据，刷新失败',
   },
   pagination: {
     navLabel: '分页导航',
@@ -184,6 +266,10 @@ function mergeMessages(base: WorkbenchUiMessages, override?: WorkbenchUiMessages
   if (!override) return base
   return {
     common: { ...base.common, ...override.common },
+    identifier: { ...base.identifier, ...override.identifier },
+    error: { ...base.error, ...override.error },
+    batchBar: { ...base.batchBar, ...override.batchBar },
+    refresh: { ...base.refresh, ...override.refresh },
     pagination: { ...base.pagination, ...override.pagination },
     dataTable: { ...base.dataTable, ...override.dataTable },
     workspaceTabs: { ...base.workspaceTabs, ...override.workspaceTabs },

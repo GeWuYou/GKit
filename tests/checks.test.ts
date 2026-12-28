@@ -6,6 +6,8 @@ import {
   auditIndexCssRootLock,
   auditScrollbarSource,
   auditSelectLayoutSource,
+  checkA11yFile,
+  checkA11yGovernance,
   checkI18nParity,
   checkSkeletonFile,
   checkSkeletonGovernance,
@@ -13,6 +15,7 @@ import {
   checkThemeTokenGovernance,
   runAllGovernanceChecks,
 } from '../src/checks/index.js'
+import { runCli } from '../src/checks/cli.js'
 
 const tempDirs: string[] = []
 
@@ -118,5 +121,65 @@ export function Dashboard() {
 
     const report = await runAllGovernanceChecks(root)
     expect(report.totalViolations).toBe(0)
+    expect(report.a11y).toEqual([])
+  })
+
+  it('a11y AST check catches icon-only buttons, nested interactive, clickable non-interactive, and optional native title', async () => {
+    const badCode = `
+      export function Bad() {
+        return (
+          <div>
+            <Button><Trash2 /></Button>
+            <AppButton><Icon /></AppButton>
+            <a href="/x"><Button>Inside</Button></a>
+            <div onClick={() => {}}>Clickable div</div>
+            <span title="Hover me">Text</span>
+            <iframe title="Embedded" />
+          </div>
+        )
+      }
+    `
+
+    const defaultViolations = checkA11yFile('src/modules/Bad.tsx', badCode)
+    expect(defaultViolations.map((v) => v.rule)).toEqual([
+      'icon-only-button-label',
+      'icon-only-button-label',
+      'no-nested-interactive',
+      'no-clickable-non-interactive',
+    ])
+
+    const strictViolations = checkA11yFile('src/modules/Bad.tsx', badCode, { forbidNativeTitle: true })
+    expect(strictViolations.map((v) => v.rule)).toContain('no-native-title')
+    // iframe title should not be flagged
+    expect(strictViolations.filter((v) => v.rule === 'no-native-title')).toHaveLength(1)
+
+    // Exempt file returns empty
+    expect(checkA11yFile('src/modules/Bad.tsx', badCode, { exemptFiles: ['src/modules/Bad.tsx'] })).toEqual([])
+
+    // Valid patterns pass cleanly (aria-label, sr-only, Button asChild wrapping Link, div with role + onKeyDown)
+    const goodCode = `
+      export function Good() {
+        return (
+          <div>
+            <Button aria-label="Delete"><Trash2 /></Button>
+            <button><span className="sr-only">Close</span><X /></button>
+            <Button asChild><a href="/docs">Docs</a></Button>
+            <div role="button" tabIndex={0} onClick={() => {}} onKeyDown={() => {}}>OK</div>
+          </div>
+        )
+      }
+    `
+    expect(checkA11yFile('src/modules/Good.tsx', goodCode, { forbidNativeTitle: true })).toEqual([])
+
+    // Directory scan + CLI wiring
+    const root = makeTempProject({
+      'src/modules/Bad.tsx': badCode,
+    })
+    expect(checkA11yGovernance(root)).toHaveLength(4)
+
+    const logSpy = await import('vitest').then((m) => m.vi.spyOn(console, 'error').mockImplementation(() => {}))
+    const code = await runCli(['a11y', '--root', root])
+    expect(code).toBe(1)
+    logSpy.mockRestore()
   })
 })

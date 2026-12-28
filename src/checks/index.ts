@@ -1,4 +1,11 @@
 import {
+  checkA11yFile,
+  checkA11yGovernance,
+  type A11yGovernanceOptions,
+  type A11yRuleId,
+  type A11yViolation,
+} from './a11y.js'
+import {
   auditIndexCssRootLock,
   auditScrollbarSource,
   runScrollbarGovernance,
@@ -37,6 +44,11 @@ import {
 } from './themeTokens.js'
 
 export {
+  checkA11yFile,
+  checkA11yGovernance,
+  type A11yGovernanceOptions,
+  type A11yRuleId,
+  type A11yViolation,
   auditIndexCssRootLock,
   auditScrollbarSource,
   runScrollbarGovernance,
@@ -77,6 +89,7 @@ export interface GKitChecksConfig {
   skeleton?: SkeletonGovernanceOptions
   ui?: UiGovernanceOptions
   themeTokens?: ThemeTokenGovernanceOptions
+  a11y?: A11yGovernanceOptions
 }
 
 export interface GKitChecksReport {
@@ -85,6 +98,7 @@ export interface GKitChecksReport {
   skeleton: SkeletonViolation[]
   ui: GovernanceViolation[]
   themeTokens: ThemeTokenViolation[]
+  a11y: A11yViolation[]
   totalViolations: number
 }
 
@@ -123,7 +137,13 @@ export async function runAllGovernanceChecks(
     ...config.themeTokens,
   })
 
-  const totalViolations = scrollbar.length + selectLayout.length + skeleton.length + ui.length + themeTokens.length
+  const a11y = checkA11yGovernance(frontendRoot, {
+    exemptFiles: [...sharedExempt, ...(config.a11y?.exemptFiles ?? [])],
+    ...config.a11y,
+  })
+
+  const totalViolations =
+    scrollbar.length + selectLayout.length + skeleton.length + ui.length + themeTokens.length + a11y.length
 
   return {
     scrollbar,
@@ -131,6 +151,7 @@ export async function runAllGovernanceChecks(
     skeleton,
     ui,
     themeTokens,
+    a11y,
     totalViolations,
   }
 }

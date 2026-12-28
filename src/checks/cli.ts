@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  checkA11yGovernance,
   checkSkeletonGovernance,
   checkThemeTokenGovernance,
   runScrollbarGovernance,
@@ -11,9 +12,9 @@ import {
   type GKitChecksConfig,
 } from './index.js'
 
-type CheckName = 'scrollbar' | 'select-layout' | 'skeleton' | 'ui' | 'theme-tokens'
+type CheckName = 'scrollbar' | 'select-layout' | 'skeleton' | 'ui' | 'theme-tokens' | 'a11y'
 
-const ALL_CHECKS: readonly CheckName[] = ['scrollbar', 'select-layout', 'skeleton', 'ui', 'theme-tokens']
+const ALL_CHECKS: readonly CheckName[] = ['scrollbar', 'select-layout', 'skeleton', 'ui', 'theme-tokens', 'a11y']
 
 interface ParsedArgs {
   checks: CheckName[]
@@ -77,6 +78,7 @@ Checks:
   skeleton        Enforce shared <Skeleton data-slot="skeleton"> usage
   ui              Enforce UI, a11y, control, and module hygiene rules
   theme-tokens    Enforce light/dark tokens, accent presets, and var(--app-*) validity
+  a11y            Enforce TypeScript AST accessibility rules (button labels, nested interactive, clickable non-interactive, native title)
 
 Options:
   --root <dir>    Frontend project root (default: cwd)
@@ -140,6 +142,11 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         includeGKitBaseTokens: config.includeGKitBaseTokens,
         exemptFiles: [...sharedExempt, ...(config.themeTokens?.exemptFiles ?? [])],
         ...config.themeTokens,
+      })
+    } else if (check === 'a11y') {
+      results.a11y = checkA11yGovernance(parsed.root, {
+        exemptFiles: [...sharedExempt, ...(config.a11y?.exemptFiles ?? [])],
+        ...config.a11y,
       })
     }
     totalViolations += results[check]?.length ?? 0

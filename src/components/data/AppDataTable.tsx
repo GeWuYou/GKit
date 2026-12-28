@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { AlertTriangle, RotateCw } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
@@ -7,6 +7,19 @@ import { AppScrollArea } from '../ui/AppScrollArea.js'
 import { Button } from '../ui/Button.js'
 import { EmptyState, Skeleton } from '../ui/Controls.js'
 import type { DataTableColumn, TableColumnSettingsController } from './useTableColumnSettings.js'
+
+export interface AppDataTableDisplayContextValue {
+  compact: boolean
+}
+
+const DEFAULT_DISPLAY_CONTEXT: AppDataTableDisplayContextValue = { compact: false }
+const COMPACT_DISPLAY_CONTEXT: AppDataTableDisplayContextValue = { compact: true }
+
+export const AppDataTableDisplayContext = createContext<AppDataTableDisplayContextValue>(DEFAULT_DISPLAY_CONTEXT)
+
+export function useAppDataTableCompact(): boolean {
+  return useContext(AppDataTableDisplayContext).compact
+}
 
 export interface AppDataTablePagination {
   mode: 'client' | 'server'
@@ -141,14 +154,19 @@ export function AppDataTable<T>({
         </div>
       ) : (
         <>
-          <div
-            className={cn(mobileVisibilityClass, mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3')}
-            data-testid={mobileCardsTestId}
-          >
-            {displayedRows.map((row, index) => (
-              <div key={rowKey(row, index)}>{renderMobileCard(row, index)}</div>
-            ))}
-          </div>
+          <AppDataTableDisplayContext.Provider value={COMPACT_DISPLAY_CONTEXT}>
+            <div
+              className={cn(
+                mobileVisibilityClass,
+                mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3',
+              )}
+              data-testid={mobileCardsTestId}
+            >
+              {displayedRows.map((row, index) => (
+                <div key={rowKey(row, index)}>{renderMobileCard(row, index)}</div>
+              ))}
+            </div>
+          </AppDataTableDisplayContext.Provider>
 
           <AppScrollArea
             orientation="horizontal"

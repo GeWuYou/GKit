@@ -11,5 +11,6 @@ export {
   type WorkbenchUiMessagesOverride,
   type WorkbenchUiProviderProps,
 } from './provider/WorkbenchUiProvider.js'
+export * from './hooks/index.js'
 export * from './components/ui/index.js'
 export * from './components/data/index.js'

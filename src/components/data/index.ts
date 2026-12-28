@@ -1,9 +1,22 @@
 export {
   AppDataTable,
+  AppDataTableDisplayContext,
+  useAppDataTableCompact,
+  type AppDataTableDisplayContextValue,
   type AppDataTablePagination,
   type AppDataTableProps,
   type RowDataAttributes,
 } from './AppDataTable.js'
+export {
+  AppFloatingBatchBar,
+  type AppFloatingBatchBarProps,
+  type BatchBarAction,
+  type BatchBarMenuAction,
+  type BatchBarPrimaryAction,
+} from './AppFloatingBatchBar.js'
+export { AppRowActions, type AppRowActionsProps, type RowActionItem } from './AppRowActions.js'
+export { AppItemActionsMenu, type AppItemActionsMenuProps, type ItemActionMenuItem } from './AppItemActionsMenu.js'
+export { AppRefreshActions, type AppRefreshActionsProps } from './AppRefreshActions.js'
 export { AppListPanel, type AppListPanelProps } from './AppListPanel.js'
 export { AppListFilterToolbar, type AppListFilterToolbarProps, type QuickFilterOption } from './AppListFilterToolbar.js'
 export { AppAppliedFilters, type AppAppliedFiltersProps, type AppliedFilterChip } from './AppAppliedFilters.js'

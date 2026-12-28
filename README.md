@@ -11,7 +11,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 ```json
 {
   "dependencies": {
-    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.1.1/gewuyou-gkit-ui-0.1.1.tgz"
+    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.2.0/gewuyou-gkit-ui-0.2.0.tgz"
   }
 }
 ```
@@ -19,7 +19,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 Or install via Bun / npm:
 
 ```bash
-bun add https://github.com/GeWuYou/GKit/releases/download/v0.1.1/gewuyou-gkit-ui-0.1.1.tgz
+bun add https://github.com/GeWuYou/GKit/releases/download/v0.2.0/gewuyou-gkit-ui-0.2.0.tgz
 ```
 
 Every GitHub Release includes `gewuyou-gkit-ui-<version>.tgz`, `SHA256SUMS.txt`, and `release-manifest.json`.
@@ -34,7 +34,7 @@ Install React 19 and `lucide-react` in your application:
 bun add react react-dom lucide-react
 ```
 
-If you run AST-based governance checks (`select-layout`, `skeleton`), ensure `typescript >= 5.5.0` is installed in your workspace.
+If you run AST-based governance checks (`select-layout`, `skeleton`, `a11y`), ensure `typescript >= 5.5.0` is installed in your workspace.
 
 ## Tailwind CSS v4 Setup
 
@@ -80,17 +80,17 @@ export function App() {
 
 | Entrypoint | Description |
 | :--- | :--- |
-| `@gewuyou/gkit-ui` | `WorkbenchUiProvider`, `cn`, `formatNumber`, UI primitives, and Data Table Kit |
+| `@gewuyou/gkit-ui` | `WorkbenchUiProvider`, `cn`, `formatNumber`, hooks (`useDeferredPending`, `usePageBounds`, `useCopyWithFeedback`), UI primitives (`AppActionTooltip`, `AppIdentifier`, `AppErrorFeedback`, `StatusPage`, `AppSkeletonSection`, `AppDataLoading`, ...), and Data Table Kit (`AppDataTable`, `AppFloatingBatchBar`, `AppRowActions`, `AppItemActionsMenu`, `AppRefreshActions`, ...) |
 | `@gewuyou/gkit-ui/tokens.css` | Light/dark semantic tokens, 4 accent presets, shadows, motion, and control geometry |
 | `@gewuyou/gkit-ui/styles.css` | Root viewport lock, horizontal scroll edge fades, surfaces, and Radix motion keyframes |
-| `@gewuyou/gkit-ui/checks` | Programmatic governance checks (`runScrollbarGovernance`, `runSelectLayoutGovernance`, `checkSkeletonGovernance`, `runUiGovernance`, `checkThemeTokenGovernance`, `runAllGovernanceChecks`) |
+| `@gewuyou/gkit-ui/checks` | Programmatic governance checks (`runScrollbarGovernance`, `runSelectLayoutGovernance`, `checkSkeletonGovernance`, `runUiGovernance`, `checkThemeTokenGovernance`, `checkA11yGovernance`, `runAllGovernanceChecks`) |
 | `gkit-check` (CLI bin) | Run all or selected governance checks from the command line (`gkit-check --help`) |
 
 ## Governance Checks CLI
 
 ```bash
 bunx gkit-check
-bunx gkit-check scrollbar select-layout skeleton theme-tokens --root ./frontend
+bunx gkit-check scrollbar select-layout skeleton theme-tokens a11y --root ./frontend
 bunx gkit-check --config ./gkit.checks.json --json
 ```
 
