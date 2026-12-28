@@ -9,7 +9,7 @@ const SAMPLE_TABS: WorkbenchTabItem[] = [
 ]
 
 describe('WorkbenchTabStrip', () => {
-  it('renders sibling select/pin/close buttons with zero native title attributes', () => {
+  it('uses a semantic nav landmark with aria-current and sibling action buttons (WCAG 2.2 AA)', () => {
     const onSelect = vi.fn()
     const onClose = vi.fn()
     const onTogglePin = vi.fn()
@@ -21,15 +21,20 @@ describe('WorkbenchTabStrip', () => {
         onSelect={onSelect}
         onClose={onClose}
         onTogglePin={onTogglePin}
+        getTabDataAttributes={(tab) => ({ 'data-workspace-tab': tab.id })}
       />,
     )
 
     expect(container.querySelectorAll('button[title]')).toHaveLength(0)
+    expect(container.querySelector('[role="tablist"]')).toBeNull()
+    expect(container.querySelector('[role="tab"]')).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Open workspace tabs' })).toBeInTheDocument()
 
-    const queuesTab = screen.getByRole('tab', { name: /Queues/ })
-    expect(queuesTab).toHaveAttribute('aria-selected', 'true')
+    const queuesTab = screen.getByRole('button', { name: /^Queues/ })
+    expect(queuesTab).toHaveAttribute('aria-current', 'page')
+    expect(container.querySelector('[data-workspace-tab="queues"]')).toHaveAttribute('data-active', 'true')
 
-    // Close button is a sibling, not inside the role="tab" button
+    // Close button is a sibling, not inside the select button
     const closeQueuesBtn = screen.getByRole('button', { name: 'Close Queues tab' })
     expect(queuesTab.contains(closeQueuesBtn)).toBe(false)
 
@@ -52,7 +57,7 @@ describe('WorkbenchTabStrip', () => {
       </WorkbenchUiProvider>,
     )
 
-    const queuesTab = screen.getByRole('tab', { name: /Queues/ })
+    const queuesTab = screen.getByRole('button', { name: /^Queues/ })
     fireEvent.keyDown(queuesTab, { key: 'ArrowRight' })
     expect(onSelect).toHaveBeenLastCalledWith('settings')
 

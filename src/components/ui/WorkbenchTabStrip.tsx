@@ -42,6 +42,8 @@ export interface WorkbenchTabStripProps {
   ariaLabel?: string
   className?: string
   testId?: string
+  /** Optional custom `data-*` attributes applied to each tab wrapper element. */
+  getTabDataAttributes?: (tab: WorkbenchTabItem) => Record<string, string | undefined>
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -80,6 +82,7 @@ export function WorkbenchTabStrip({
   ariaLabel,
   className,
   testId = 'workbench-tab-bar',
+  getTabDataAttributes,
 }: WorkbenchTabStripProps) {
   const { messages } = useWorkbenchUi()
   const t = messages.workspaceTabs
@@ -174,7 +177,7 @@ export function WorkbenchTabStrip({
         )}
       >
         <AppHorizontalScroll className="min-w-0 flex-1" trackClassName="py-1 px-0.5">
-          <div role="tablist" aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-2">
+          <nav aria-label={ariaLabel ?? t.ariaLabel} className="inline-flex items-center gap-1 pr-2">
             {tabs.map((tab, idx) => {
               const active = tab.id === activeId
               const closable = isTabClosable(tab)
@@ -182,13 +185,13 @@ export function WorkbenchTabStrip({
               const tabIndex = active || (activeIdx === -1 && idx === 0) ? 0 : -1
               const closeLabel = formatUiMessage(t.closeTab, { label: tab.label })
               const pinLabel = formatUiMessage(tab.pinned ? t.unpinTab : t.pinTab, { label: tab.label })
+              const extraDataAttrs = getTabDataAttributes?.(tab) ?? {}
 
               const selectButton = (
                 <button
                   ref={(node) => registerTabButton(tab.id, node)}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-current={active ? 'page' : undefined}
                   aria-keyshortcuts={closable && onClose ? 'Delete' : undefined}
                   tabIndex={tabIndex}
                   onClick={() => onSelect(tab.id)}
@@ -216,6 +219,7 @@ export function WorkbenchTabStrip({
                   data-horizontal-scroll-item=""
                   data-workbench-tab={tab.id}
                   data-active={active ? 'true' : 'false'}
+                  {...extraDataAttrs}
                   onAuxClick={(e) => {
                     if (e.button === 1 && closable && onClose) {
                       e.preventDefault()
@@ -277,7 +281,7 @@ export function WorkbenchTabStrip({
                 </div>
               )
             })}
-          </div>
+          </nav>
         </AppHorizontalScroll>
 
         {trailing && <div className="flex items-center gap-1.5 shrink-0">{trailing}</div>}
