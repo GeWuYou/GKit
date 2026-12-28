@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { WorkbenchTabStrip, WorkbenchUiProvider, type WorkbenchTabItem } from '../src/index.js'
+import { TooltipProvider, WorkbenchTabStrip, WorkbenchUiProvider, type WorkbenchTabItem } from '../src/index.js'
 
 const SAMPLE_TABS: WorkbenchTabItem[] = [
   { id: 'home', label: 'Overview', pinned: true },
@@ -15,14 +15,16 @@ describe('WorkbenchTabStrip', () => {
     const onTogglePin = vi.fn()
 
     const { container } = render(
-      <WorkbenchTabStrip
-        tabs={SAMPLE_TABS}
-        activeId="queues"
-        onSelect={onSelect}
-        onClose={onClose}
-        onTogglePin={onTogglePin}
-        getTabDataAttributes={(tab) => ({ 'data-workspace-tab': tab.id })}
-      />,
+      <TooltipProvider>
+        <WorkbenchTabStrip
+          tabs={SAMPLE_TABS}
+          activeId="queues"
+          onSelect={onSelect}
+          onClose={onClose}
+          onTogglePin={onTogglePin}
+          getTabDataAttributes={(tab) => ({ 'data-workspace-tab': tab.id })}
+        />
+      </TooltipProvider>,
     )
 
     expect(container.querySelectorAll('button[title]')).toHaveLength(0)
@@ -53,7 +55,15 @@ describe('WorkbenchTabStrip', () => {
 
     render(
       <WorkbenchUiProvider locale="en">
-        <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="queues" onSelect={onSelect} onClose={onClose} enableShortcuts />
+        <TooltipProvider>
+          <WorkbenchTabStrip
+            tabs={SAMPLE_TABS}
+            activeId="queues"
+            onSelect={onSelect}
+            onClose={onClose}
+            enableShortcuts
+          />
+        </TooltipProvider>
       </WorkbenchUiProvider>,
     )
 
@@ -87,10 +97,12 @@ describe('WorkbenchTabStrip', () => {
   it('ignores global shortcuts when focus is inside an editable input', () => {
     const onSelect = vi.fn()
     render(
-      <div>
-        <input data-testid="editor" />
-        <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="home" onSelect={onSelect} enableShortcuts />
-      </div>,
+      <TooltipProvider>
+        <div>
+          <input data-testid="editor" />
+          <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="home" onSelect={onSelect} enableShortcuts />
+        </div>
+      </TooltipProvider>,
     )
 
     const input = screen.getByTestId('editor')
@@ -101,7 +113,9 @@ describe('WorkbenchTabStrip', () => {
   it('closes actions menu cleanly on Escape without refocusing the trigger tooltip', () => {
     render(
       <WorkbenchUiProvider locale="en">
-        <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="queues" onSelect={vi.fn()} onClose={vi.fn()} />
+        <TooltipProvider>
+          <WorkbenchTabStrip tabs={SAMPLE_TABS} activeId="queues" onSelect={vi.fn()} onClose={vi.fn()} />
+        </TooltipProvider>
       </WorkbenchUiProvider>,
     )
 

@@ -1,11 +1,17 @@
-import { act, renderHook } from '@testing-library/react'
+import { useRef } from 'react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CONTAINER_BREAKPOINTS,
   DEFAULT_PENDING_DELAY_MS,
   DEFAULT_PENDING_MIN_VISIBLE_MS,
+  resolveContainerDensity,
+  useContainerDensity,
   useCopyWithFeedback,
   useDeferredPending,
   usePageBounds,
+  useResponsiveSheetPlacement,
+  type ContainerDensity,
   type PageBoundsPagination,
 } from '../src/index.js'
 
@@ -199,5 +205,101 @@ describe('useCopyWithFeedback', () => {
     expect(ok).toBe(false)
     expect(result.current.copiedKey).toBeNull()
     expect(onError).toHaveBeenCalledWith(err)
+  })
+})
+
+function DensityProbe({ fallback }: { fallback?: ContainerDensity }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const density = useContainerDensity(ref, fallback)
+  return (
+    <div ref={ref} data-testid="density-probe">
+      {density}
+    </div>
+  )
+}
+
+describe('useContainerDensity & useResponsiveSheetPlacement', () => {
+  const originalResizeObserver = globalThis.ResizeObserver
+  const originalMatchMedia = window.matchMedia
+
+  afterEach(() => {
+    globalThis.ResizeObserver = originalResizeObserver
+    Object.defineProperty(window, 'matchMedia', {
+      value: originalMatchMedia,
+      configurable: true,
+      writable: true,
+    })
+  })
+
+  it('resolves density boundaries consistently with CONTAINER_BREAKPOINTS', () => {
+    expect(CONTAINER_BREAKPOINTS).toEqual({ s: 640, m: 1024, l: 1280, xl: 1536 })
+    expect(resolveContainerDensity(320)).toBe('compact')
+    expect(resolveContainerDensity(639)).toBe('compact')
+    expect(resolveContainerDensity(640)).toBe('comfortable')
+    expect(resolveContainerDensity(1279)).toBe('comfortable')
+    expect(resolveContainerDensity(1280)).toBe('spacious')
+    expect(resolveContainerDensity(1600)).toBe('spacious')
+  })
+
+  it('keeps fallback on 0-width / missing ResizeObserver and updates reactively when ResizeObserver fires', () => {
+    let observerCallback: ResizeObserverCallback | null = null
+    class TestResizeObserver implements ResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        observerCallback = cb
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    globalThis.ResizeObserver = TestResizeObserver
+
+    render(<DensityProbe />)
+    const probe = screen.getByTestId('density-probe')
+    expect(probe).toHaveTextContent('comfortable')
+
+    // 0-width entry should keep fallback rather than collapsing to compact
+    act(() => {
+      observerCallback?.([{ contentRect: { width: 0 } } as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    expect(probe).toHaveTextContent('comfortable')
+
+    act(() => {
+      observerCallback?.([{ contentRect: { width: 480 } } as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    expect(probe).toHaveTextContent('compact')
+
+    act(() => {
+      observerCallback?.([{ contentRect: { width: 1320 } } as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    expect(probe).toHaveTextContent('spacious')
+  })
+
+  it('returns bottom placement below 768px and right placement at >= 768px', () => {
+    let listeners: Array<(e: MediaQueryListEvent) => void> = []
+    let matches = false
+
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches,
+        media: query,
+        addEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) => listeners.push(fn),
+        removeEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) => {
+          listeners = listeners.filter((l) => l !== fn)
+        },
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    })
+
+    const { result } = renderHook(() => useResponsiveSheetPlacement())
+    expect(result.current).toBe('bottom')
+
+    act(() => {
+      matches = true
+      listeners.forEach((fn) => fn({ matches: true } as MediaQueryListEvent))
+    })
+    expect(result.current).toBe('right')
   })
 })

@@ -44,6 +44,26 @@ describe('Form Controls (AppSelect, AppCheckbox, AppSlider, Button)', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
+  it('supports AppCheckbox indeterminate state (aria-checked="mixed", active primary style, clicking selects true)', () => {
+    const onChange = vi.fn()
+    render(
+      <AppCheckbox
+        checked={false}
+        indeterminate
+        onCheckedChange={onChange}
+        ariaLabel="Select partial"
+        data-testid="chk-indet"
+      />,
+    )
+
+    const chk = screen.getByTestId('chk-indet')
+    expect(chk).toHaveAttribute('aria-checked', 'mixed')
+    expect(chk.className).toContain('bg-[var(--app-primary)]')
+
+    fireEvent.click(chk)
+    expect(onChange).toHaveBeenCalledWith(true)
+  })
+
   it('renders AppSlider with accessible thumb and handles keyboard adjustment', () => {
     const onValueChange = vi.fn()
     render(<AppSlider value={0.5} min={0} max={1} step={0.1} ariaLabel="Opacity" onValueChange={onValueChange} />)

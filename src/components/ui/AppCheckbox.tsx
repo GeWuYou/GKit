@@ -1,11 +1,13 @@
 import * as React from 'react'
-import { Check } from 'lucide-react'
+import { Check, Minus } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 
 export interface AppCheckboxProps {
   id?: string
   checked: boolean
+  indeterminate?: boolean
   onCheckedChange: (checked: boolean) => void
+  onClick?: React.MouseEventHandler<HTMLButtonElement>
   disabled?: boolean
   ariaLabel?: string
   ariaLabelledBy?: string
@@ -15,9 +17,23 @@ export interface AppCheckboxProps {
 
 export const AppCheckbox = React.forwardRef<HTMLButtonElement, AppCheckboxProps>(
   (
-    { id, checked, onCheckedChange, disabled = false, ariaLabel, ariaLabelledBy, className, 'data-testid': testId },
+    {
+      id,
+      checked,
+      indeterminate = false,
+      onCheckedChange,
+      onClick,
+      disabled = false,
+      ariaLabel,
+      ariaLabelledBy,
+      className,
+      'data-testid': testId,
+    },
     ref,
   ) => {
+    const active = checked || indeterminate
+    const Icon = indeterminate ? Minus : Check
+
     return (
       <button
         ref={ref}
@@ -25,25 +41,28 @@ export const AppCheckbox = React.forwardRef<HTMLButtonElement, AppCheckboxProps>
         data-testid={testId}
         type="button"
         role="checkbox"
-        aria-checked={checked}
+        aria-checked={indeterminate ? 'mixed' : checked}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         disabled={disabled}
-        onClick={() => {
-          if (!disabled) onCheckedChange(!checked)
+        onClick={(e) => {
+          onClick?.(e)
+          if (!disabled && !e.defaultPrevented) {
+            onCheckedChange(indeterminate ? true : !checked)
+          }
         }}
         className={cn(
           'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors duration-[var(--app-motion-fast)] ease-[var(--app-motion-easing)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-50',
-          checked
+          active
             ? 'border-[var(--app-primary)] bg-[var(--app-primary)] text-[var(--app-on-primary)]'
             : 'border-[var(--app-border-control)] bg-[var(--app-surface)] text-transparent hover:border-[var(--app-primary)]',
           className,
         )}
       >
-        <Check
+        <Icon
           className={cn(
             'h-3 w-3 stroke-[2.75] transition-all duration-[var(--app-motion-ui)] ease-[var(--app-motion-easing)]',
-            checked ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+            active ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
           )}
           aria-hidden="true"
         />

@@ -41,4 +41,69 @@ describe('AppPagination', () => {
     fireEvent.keyDown(jumpInput, { key: 'Enter' })
     expect(onPageChange).toHaveBeenLastCalledWith(12)
   })
+
+  it('hides pager buttons on a single page by default while keeping total and page size selector', () => {
+    const onPageChange = vi.fn()
+    const onPageSizeChange = vi.fn()
+    const { rerender } = render(
+      <AppPagination
+        page={1}
+        pageSize={20}
+        total={12}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('12 total')
+    expect(screen.getByRole('combobox', { name: 'Items per page' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Previous page' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull()
+
+    rerender(
+      <AppPagination
+        page={1}
+        pageSize={20}
+        total={12}
+        hidePagerOnSinglePage={false}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />,
+    )
+    expect(screen.getAllByRole('button', { name: 'Previous page' }).length).toBeGreaterThan(0)
+  })
+
+  it('supports standalone variant, showTotal/showSizePicker/showQuickJumper flags, and simple compact direct jump', () => {
+    const onPageChange = vi.fn()
+    const { container } = render(
+      <AppPagination
+        page={2}
+        pageSize={10}
+        total={50}
+        variant="standalone"
+        simple
+        showTotal={false}
+        showSizePicker={false}
+        onPageSizeChange={vi.fn()}
+        onPageChange={onPageChange}
+      />,
+    )
+
+    const nav = container.querySelector('nav')
+    expect(nav?.className).not.toContain('border-t')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByText('/ 5')).toBeInTheDocument()
+
+    const compactJump = screen.getByLabelText('Jump to page number') as HTMLInputElement
+    expect(compactJump.value).toBe('2')
+
+    fireEvent.change(compactJump, { target: { value: '4' } })
+    fireEvent.keyDown(compactJump, { key: 'Enter' })
+    expect(onPageChange).toHaveBeenCalledWith(4)
+
+    fireEvent.change(compactJump, { target: { value: '99' } })
+    fireEvent.blur(compactJump)
+    expect(onPageChange).toHaveBeenLastCalledWith(5)
+  })
 })
