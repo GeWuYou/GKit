@@ -12,7 +12,7 @@ function storyUrl(id: string, theme: 'light' | 'dark' = 'light'): string {
   return `/iframe.html?id=${id}&viewMode=story&globals=theme:${theme}`
 }
 
-test.describe('GKit v0.8.0 Real-Browser QA Suite', () => {
+test.describe('GKit v0.9.0 Real-Browser QA Suite', () => {
   test('CSS @layer cascade, WCAG AA / 1.4.11 contrast, calibrated surfaces & nested AppearanceScope isolation', async ({
     page,
   }) => {
@@ -99,7 +99,7 @@ test.describe('GKit v0.8.0 Real-Browser QA Suite', () => {
     expect(reduced).toBe(true)
   })
 
-  test('Axe accessibility audit passes across all v0.6 and v0.7 stories via @gewuyou/gkit-ui/testing', async ({
+  test('Axe accessibility audit passes across all v0.6, v0.7, and v0.9 stories via @gewuyou/gkit-ui/testing', async ({
     page,
   }) => {
     const stories = [
@@ -108,6 +108,7 @@ test.describe('GKit v0.8.0 Real-Browser QA Suite', () => {
       'gkit-dataworkbench--default',
       'gkit-proworkbenchv7--default',
       'gkit-mediaandchartsv7--default',
+      'gkit-workbenchv9--default',
     ]
     for (const story of stories) {
       for (const theme of ['light', 'dark'] as const) {
@@ -330,5 +331,56 @@ test.describe('GKit v0.8.0 Real-Browser QA Suite', () => {
     await expect(readout).toHaveText('125%')
     await page.keyboard.press('0')
     await expect(readout).toHaveText('100%')
+  })
+
+  test('v0.9 WorkbenchV9: NotificationDrawer (Axe in light/dark), CodeEditor JSON lint, TextDiff split toggle, TreeView keyboard & ExpandableContent', async ({
+    page,
+  }) => {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(storyUrl('gkit-workbenchv9--default', theme))
+      await page.waitForSelector('[data-testid="qa-v9-code-editor"]')
+
+      // 1. Open NotificationDrawer via trigger and verify Axe passes while open
+      const notifTrigger = page.getByRole('button', { name: /Notifications \(2 unread\)/i })
+      await expect(notifTrigger).toBeVisible()
+      await notifTrigger.click()
+      const drawer = page.getByRole('dialog', { name: 'Notifications' })
+      await expect(drawer).toBeVisible()
+      await expectNoSeriousAxeViolations(page, { waitForAnimations: true })
+
+      await drawer.getByRole('button', { name: 'Mark all read' }).click()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible()
+    }
+
+    // 2. AppCodeEditor JSON syntax lint
+    const editorTextarea = page.getByRole('textbox', { name: 'Configuration JSON editor' })
+    await editorTextarea.fill('{ invalid json')
+    await expect(
+      page.locator('[data-testid="qa-v9-code-editor"] [data-testid="code-editor-diagnostics-bar"]'),
+    ).toContainText('1 errors')
+
+    // 3. AppTextDiff switch to Split view
+    const diffCard = page.locator('[data-testid="qa-v9-text-diff"]')
+    await diffCard.getByRole('button', { name: 'Split' }).click()
+    await expect(diffCard.locator('[data-slot="text-diff"]')).toHaveAttribute('data-diff-mode', 'split')
+
+    // 4. AppTreeView keyboard navigation
+    const tree = page.locator('[data-testid="qa-v9-tree"]')
+    const srcItem = tree.getByRole('treeitem', { name: 'src' })
+    await srcItem.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(srcItem).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('ArrowRight')
+    await expect(srcItem).toHaveAttribute('aria-expanded', 'true')
+
+    // 5. AppExpandableContent disclosure toggle
+    const expandable = page.locator('[data-testid="qa-v9-expandable"]')
+    const showMore = expandable.getByRole('button', { name: 'Show more' })
+    await expect(showMore).toBeVisible()
+    await showMore.click()
+    await expect(expandable.getByRole('button', { name: 'Show less' })).toBeVisible()
   })
 })

@@ -194,3 +194,133 @@ export function reportFailure(
     return null
   }
 }
+
+const CANCELLATION_NAMES = new Set(['AbortError', 'CancelledError', 'CanceledError', 'ERR_CANCELED'])
+const CANCELLATION_CODES = new Set(['ERR_CANCELED', 'ABORT_ERR'])
+const REGION_RESTRICTED_CODES = new Set(['COMMON_REGION_RESTRICTED', 'REGION_RESTRICTED'])
+const NETWORK_ERROR_CODES = new Set([
+  'ECONNABORTED',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'ERR_NETWORK',
+  'NETWORK_ERROR',
+  'TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+])
+const NETWORK_ERROR_NAMES = new Set(['NetworkError', 'TimeoutError'])
+const FETCH_TYPE_ERROR_RE = /failed to fetch|network\s?error|load failed|network request failed|fetch failed/i
+const NETWORK_MESSAGE_RE = /network\s?error|timed?\s?out|econnrefused|err_network/i
+
+export type PageFailureStatus = 401 | 403 | 404 | 429 | 500 | 503
+
+export type PageFailure = Readonly<{
+  status: PageFailureStatus
+  reason?: string
+}>
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
+}
+
+function readStringField(record: Record<string, unknown> | null, key: string): string | undefined {
+  if (!record) return undefined
+  const value = record[key]
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+}
+
+function readNumberField(record: Record<string, unknown> | null, key: string): number | undefined {
+  if (!record) return undefined
+  const value = record[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/**
+ * Recognizes request cancellation errors across Fetch (`AbortError`), TanStack Query (`CancelledError`),
+ * and Axios (`CanceledError` / `ERR_CANCELED`).
+ */
+export function isCancellation(err: unknown): boolean {
+  const rec = asRecord(err)
+  if (!rec) return false
+  const name = readStringField(rec, 'name')
+  if (name && CANCELLATION_NAMES.has(name)) return true
+  const code = readStringField(rec, 'code')
+  if (code && CANCELLATION_CODES.has(code)) return true
+  return false
+}
+
+function extractHttpStatus(rec: Record<string, unknown>): number | undefined {
+  const direct = readNumberField(rec, 'status') ?? readNumberField(rec, 'statusCode')
+  if (direct !== undefined) return direct
+  const response = asRecord(rec.response)
+  return readNumberField(response, 'status') ?? readNumberField(response, 'statusCode')
+}
+
+function extractErrorCode(rec: Record<string, unknown>): string | undefined {
+  const direct = readStringField(rec, 'code') ?? readStringField(rec, 'errorCode')
+  if (direct) return direct.toUpperCase()
+  const data = asRecord(rec.data)
+  const body = asRecord(rec.body)
+  const responseData = asRecord(asRecord(rec.response)?.data)
+  const nested = readStringField(data, 'code') ?? readStringField(body, 'code') ?? readStringField(responseData, 'code')
+  return nested ? nested.toUpperCase() : undefined
+}
+
+function isNetworkOrTimeoutError(err: unknown, rec: Record<string, unknown>, code: string | undefined): boolean {
+  if (rec.isNetworkError === true || rec.isTimeout === true || rec.timeout === true) return true
+  const name = readStringField(rec, 'name')
+  if (name && NETWORK_ERROR_NAMES.has(name)) return true
+  if (code && NETWORK_ERROR_CODES.has(code)) return true
+  const message = readStringField(rec, 'message')
+  if (message) {
+    if (err instanceof TypeError && FETCH_TYPE_ERROR_RE.test(message)) return true
+    if (err instanceof Error && NETWORK_MESSAGE_RE.test(message)) return true
+  }
+  return false
+}
+
+function normalizePageStatus(status: number): PageFailureStatus | null {
+  if (status === 401 || status === 403 || status === 404 || status === 429 || status === 500 || status === 503) {
+    return status
+  }
+  if (status === 502 || status === 504) return 503
+  if (status >= 500 && status < 600) return 500
+  return null
+}
+
+/**
+ * Classifies an error into a page-blocking failure status (`401 | 403 | 404 | 429 | 500 | 503`)
+ * with an optional semantic `reason` (such as `'region-restricted'`), or returns `null` for
+ * cancellations and non-blocking inline errors (e.g. HTTP 400/409/422).
+ */
+export function resolvePageFailure(err: unknown): PageFailure | null {
+  if (err === null || err === undefined || isCancellation(err)) return null
+  const rec = asRecord(err)
+  if (!rec) return null
+
+  const status = extractHttpStatus(rec)
+  const code = extractErrorCode(rec)
+  const isRegionRestricted = Boolean(code && REGION_RESTRICTED_CODES.has(code))
+
+  if (status !== undefined && status > 0) {
+    if (isRegionRestricted && (status === 403 || status === 451)) {
+      return { status: 403, reason: 'region-restricted' }
+    }
+    const pageStatus = normalizePageStatus(status)
+    if (pageStatus !== null) {
+      return isRegionRestricted ? { status: pageStatus, reason: 'region-restricted' } : { status: pageStatus }
+    }
+    return null
+  }
+
+  if (isRegionRestricted) {
+    return { status: 403, reason: 'region-restricted' }
+  }
+
+  if (status === 0 || isNetworkOrTimeoutError(err, rec, code)) {
+    return { status: 503 }
+  }
+
+  return null
+}

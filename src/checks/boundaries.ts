@@ -37,6 +37,8 @@ export interface BoundariesGovernanceOptions extends ScopedCheckOptions {
   rules?: readonly BoundaryLayerRule[]
   /** Enable Tarjan SCC circular dependency detection across internal modules. Defaults to `true`. */
   detectCycles?: boolean
+  /** Control which import edges enter the cycle graph: `'all'` (static + dynamic `import()`) or `'static'` (exclude dynamic `import()`). Defaults to `'all'`. */
+  cycleEdges?: 'all' | 'static'
   /** Exclude type-only imports (`import type ...`) from circular dependency graph. Defaults to `true`. */
   ignoreTypeOnlyCycles?: boolean
   /** Generated directories guarded against manual writes and unauthorized imports (e.g. `['src/api/generated']`). */
@@ -55,6 +57,7 @@ interface ExtractedImport {
   specifier: string
   line: number
   isTypeOnly: boolean
+  isDynamic: boolean
 }
 
 const DEFAULT_PATH_ALIASES: Readonly<Record<string, string>> = { '@/': 'src/' }
@@ -95,12 +98,14 @@ function extractImports(sf: ts.SourceFile): ExtractedImport[] {
         specifier: node.moduleSpecifier.text,
         line: lineOfNode(sf, node),
         isTypeOnly,
+        isDynamic: false,
       })
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       out.push({
         specifier: node.moduleSpecifier.text,
         line: lineOfNode(sf, node),
         isTypeOnly: node.isTypeOnly,
+        isDynamic: false,
       })
     } else if (
       ts.isCallExpression(node) &&
@@ -112,6 +117,7 @@ function extractImports(sf: ts.SourceFile): ExtractedImport[] {
         specifier: node.arguments[0].text,
         line: lineOfNode(sf, node),
         isTypeOnly: false,
+        isDynamic: true,
       })
     }
     ts.forEachChild(node, visit)
@@ -225,6 +231,7 @@ export function checkBoundariesGovernance(
   const requireGenHeader = options.requireGeneratedHeader ?? generatedDirs.length > 0
   const genMarkers = (options.generatedHeaderMarkers ?? DEFAULT_GENERATED_MARKERS).map((m) => m.toLowerCase())
   const ignoreTypeOnlyCycles = options.ignoreTypeOnlyCycles ?? true
+  const cycleEdges = options.cycleEdges ?? 'all'
   const exemptFiles = options.exemptFiles ?? []
 
   // Collect all src files (including generated dirs) for full graph & generated-dir guards
@@ -266,7 +273,7 @@ export function checkBoundariesGovernance(
 
     for (const imp of imports) {
       const resolvedRel = resolveImportToRelPath(frontendRoot, rel, imp.specifier, aliases)
-      if (resolvedRel && !(ignoreTypeOnlyCycles && imp.isTypeOnly)) {
+      if (resolvedRel && !(ignoreTypeOnlyCycles && imp.isTypeOnly) && !(cycleEdges === 'static' && imp.isDynamic)) {
         edges.push(resolvedRel)
       }
 

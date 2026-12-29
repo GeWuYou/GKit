@@ -168,3 +168,257 @@ export function formatWeekdayLabels(
     formatter.format(new Date(Date.UTC(2024, 0, 13))),
   ] as const
 }
+
+/** Half-open `[start, end)` epoch millisecond bounds for a calendar day or date range. */
+export interface CalendarBounds {
+  readonly start: number
+  readonly end: number
+}
+
+export interface WallClockInstantOptions {
+  /**
+   * Behavior when a wall-clock time falls inside a spring-forward DST gap:
+   * - `'throw'` (default): throw a `RangeError`
+   * - `'next'`: shift forward across the gap (useful for midnight-DST zones)
+   */
+  readonly nonExistent?: 'throw' | 'next'
+}
+
+const CALENDAR_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/
+const HOUR_MS = 3_600_000
+
+interface CalendarDateParts {
+  readonly year: number
+  readonly month: number
+  readonly day: number
+}
+
+interface WallClockParts extends CalendarDateParts {
+  readonly hour: number
+  readonly minute: number
+  readonly second: number
+  readonly ms: number
+}
+
+function makeUtcDateMs(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0): number {
+  const d = new Date(0)
+  d.setUTCFullYear(year, month - 1, day)
+  d.setUTCHours(hour, minute, second, ms)
+  return d.getTime()
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function pad4(n: number): string {
+  return String(n).padStart(4, '0')
+}
+
+function parseCalendarDateParts(day: string): CalendarDateParts {
+  const match = CALENDAR_DATE_RE.exec(day)
+  if (!match) {
+    throw new RangeError(`Invalid calendar date "${day}": expected YYYY-MM-DD`)
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const dayNum = Number(match[3])
+  const check = new Date(makeUtcDateMs(year, month, dayNum))
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== dayNum) {
+    throw new RangeError(`Invalid calendar date "${day}": date does not exist`)
+  }
+  return { year, month, day: dayNum }
+}
+
+function parseWallClockParts(value: string): WallClockParts {
+  const match = WALL_CLOCK_RE.exec(value.trim())
+  if (!match) {
+    throw new RangeError(
+      `Invalid wall-clock value "${value}": expected YYYY-MM-DD, YYYY-MM-DD HH:MM:SS, or YYYY-MM-DDTHH:MM:SS`,
+    )
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = match[4] !== undefined ? Number(match[4]) : 0
+  const minute = match[5] !== undefined ? Number(match[5]) : 0
+  const second = match[6] !== undefined ? Number(match[6]) : 0
+  const ms = match[7] !== undefined ? Number(match[7].padEnd(3, '0')) : 0
+
+  const check = new Date(makeUtcDateMs(year, month, day))
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) {
+    throw new RangeError(`Invalid calendar date in "${value}"`)
+  }
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw new RangeError(`Invalid wall-clock time in "${value}"`)
+  }
+  return { year, month, day, hour, minute, second, ms }
+}
+
+function resolveCalendarTimezone(timeZone?: string): string {
+  if (timeZone === undefined) return browserTimezone()
+  const trimmed = timeZone.trim()
+  if (!isValidTimezone(trimmed)) {
+    throw new RangeError(`Invalid IANA timezone "${timeZone}"`)
+  }
+  return trimmed
+}
+
+function getWallClockPartsFormatter(timeZone: string): Intl.DateTimeFormat {
+  return getCachedFormatter(`wc:${timeZone}`, 'en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
+}
+
+function zonedWallClockAt(epochMs: number, timeZone: string): Omit<WallClockParts, 'ms'> {
+  const parts = getWallClockPartsFormatter(timeZone).formatToParts(new Date(epochMs))
+  let year = 0
+  let month = 1
+  let day = 1
+  let hour = 0
+  let minute = 0
+  let second = 0
+  for (const part of parts) {
+    if (part.type === 'year') year = Number(part.value)
+    else if (part.type === 'month') month = Number(part.value)
+    else if (part.type === 'day') day = Number(part.value)
+    else if (part.type === 'hour') hour = Number(part.value)
+    else if (part.type === 'minute') minute = Number(part.value)
+    else if (part.type === 'second') second = Number(part.value)
+  }
+  if (hour === 24) hour = 0
+  return { year, month, day, hour, minute, second }
+}
+
+function wallClockAsUtcMs(epochMs: number, timeZone: string): number {
+  const p = zonedWallClockAt(epochMs, timeZone)
+  return makeUtcDateMs(p.year, p.month, p.day, p.hour, p.minute, p.second, 0)
+}
+
+function timezoneOffsetMsAt(epochMs: number, timeZone: string): number {
+  const wholeSecondMs = Math.floor(epochMs / 1000) * 1000
+  return wallClockAsUtcMs(wholeSecondMs, timeZone) - wholeSecondMs
+}
+
+/**
+ * Shifts a `YYYY-MM-DD` calendar date by `days` in UTC without DST drift.
+ */
+export function shiftCalendarDate(day: string, days: number): string {
+  const parsed = parseCalendarDateParts(day)
+  if (!Number.isFinite(days) || !Number.isInteger(days)) {
+    throw new RangeError(`Calendar day shift must be a finite integer, got ${String(days)}`)
+  }
+  const shifted = new Date(makeUtcDateMs(parsed.year, parsed.month, parsed.day + days))
+  return `${pad4(shifted.getUTCFullYear())}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`
+}
+
+/**
+ * Formats an instant into `'YYYY-MM-DD'` in the target IANA timezone (defaults to `browserTimezone()`).
+ * Returns `''` when `input` is nullish or invalid.
+ */
+export function formatCalendarDate(input: DateInput, timeZone?: string): string {
+  const tz = resolveCalendarTimezone(timeZone)
+  const date = toValidDate(input)
+  if (!date) return ''
+  const p = zonedWallClockAt(date.getTime(), tz)
+  return `${pad4(p.year)}-${pad2(p.month)}-${pad2(p.day)}`
+}
+
+/**
+ * Resolves a local wall-clock timestamp (`'YYYY-MM-DD'`, `'YYYY-MM-DD HH:MM:SS'`, or `'YYYY-MM-DDTHH:MM:SS'`)
+ * in an IANA timezone (defaults to `browserTimezone()`) to epoch milliseconds using iterative
+ * `Intl.DateTimeFormat` convergence.
+ *
+ * - For ambiguous fall-back times, returns the earlier occurrence.
+ * - For non-existent spring-forward DST gaps, throws a `RangeError` by default (`nonExistent: 'throw'`)
+ *   or shifts forward across the gap when `nonExistent: 'next'`.
+ */
+export function wallClockInstant(value: string, timeZone?: string, options: WallClockInstantOptions = {}): number {
+  const tz = resolveCalendarTimezone(timeZone)
+  const parts = parseWallClockParts(value)
+  const targetUtcMs = makeUtcDateMs(parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second, 0)
+  const nonExistent = options.nonExistent ?? 'throw'
+
+  let guess = targetUtcMs
+  let converged = false
+
+  for (let iter = 0; iter < 6; iter += 1) {
+    const actualUtcMs = wallClockAsUtcMs(guess, tz)
+    const diff = targetUtcMs - actualUtcMs
+    if (diff === 0) {
+      converged = true
+      break
+    }
+    guess += diff
+  }
+
+  if (converged) {
+    // Disambiguate repeated fall-back wall-clock times by preferring the earlier occurrence.
+    const earlierOffset = timezoneOffsetMsAt(guess - 3 * HOUR_MS, tz)
+    const earlierCandidate = targetUtcMs - earlierOffset
+    if (earlierCandidate < guess && wallClockAsUtcMs(earlierCandidate, tz) === targetUtcMs) {
+      guess = earlierCandidate
+    }
+    return guess + parts.ms
+  }
+
+  if (nonExistent === 'throw') {
+    throw new RangeError(`Non-existent wall-clock time "${value}" in timezone "${tz}"`)
+  }
+
+  // Forward-shift across a spring-forward DST gap using the pre-transition offset.
+  const offsetBefore = timezoneOffsetMsAt(guess - 4 * HOUR_MS, tz)
+  return targetUtcMs - offsetBefore + parts.ms
+}
+
+/**
+ * Returns half-open `[start, end)` epoch millisecond bounds covering `[day 00:00:00, nextDay 00:00:00)`
+ * in the target timezone (23h on spring-forward days, 25h on fall-back days, and safe in midnight-DST zones).
+ */
+export function calendarDayBounds(day: string, timeZone?: string): CalendarBounds {
+  const tz = resolveCalendarTimezone(timeZone)
+  const nextDay = shiftCalendarDate(day, 1)
+  return {
+    start: wallClockInstant(day, tz, { nonExistent: 'next' }),
+    end: wallClockInstant(nextDay, tz, { nonExistent: 'next' }),
+  }
+}
+
+/**
+ * Returns half-open `[start, end)` epoch millisecond bounds covering the inclusive calendar date range
+ * `[startDay 00:00:00, shiftCalendarDate(endDay ?? startDay, 1) 00:00:00)`.
+ *
+ * Also supports single-day timezone ergonomics: `calendarRange('2026-03-08', 'America/New_York')`.
+ */
+export function calendarRange(startDay: string, endDay?: string, timeZone?: string): CalendarBounds {
+  let resolvedEndDay = startDay
+  let resolvedTz = timeZone
+
+  if (endDay !== undefined) {
+    if (timeZone === undefined && !CALENDAR_DATE_RE.test(endDay) && isValidTimezone(endDay)) {
+      resolvedTz = endDay
+    } else {
+      resolvedEndDay = endDay
+    }
+  }
+
+  const tz = resolveCalendarTimezone(resolvedTz)
+  parseCalendarDateParts(startDay)
+  parseCalendarDateParts(resolvedEndDay)
+  if (resolvedEndDay < startDay) {
+    throw new RangeError(`Calendar range end "${resolvedEndDay}" precedes start "${startDay}"`)
+  }
+
+  return {
+    start: wallClockInstant(startDay, tz, { nonExistent: 'next' }),
+    end: wallClockInstant(shiftCalendarDate(resolvedEndDay, 1), tz, { nonExistent: 'next' }),
+  }
+}

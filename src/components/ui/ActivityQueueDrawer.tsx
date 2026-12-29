@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle,
+  ArrowDown,
   Ban,
   CheckCircle2,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { formatTimeOnly } from '../../format/index.js'
+import { useStickToBottom } from '../../hooks/useStickToBottom.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppScrollArea } from './AppScrollArea.js'
@@ -82,26 +84,42 @@ function StatusIcon({ status }: { status: ActivityJobStatus }) {
   }
 }
 
-function StreamingLogViewer({ logs }: { logs: readonly string[] }) {
+function StreamingLogViewer({ jobId, logs }: { jobId: string; logs: readonly string[] }) {
+  const { messages } = useWorkbenchUi()
   const viewportRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    const el = viewportRef.current
-    if (el) {
-      el.scrollTop = el.scrollHeight
-    }
-  }, [logs.length])
+  const { isNearBottom, hasNew, scrollToBottom } = useStickToBottom(viewportRef, {
+    threshold: 48,
+    resetKey: jobId,
+    contentDeps: [logs.length],
+  })
 
   return (
-    <AppScrollArea
-      viewportRef={viewportRef}
-      className="h-40 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-muted)]/80"
-      viewportClassName="p-2.5"
-    >
-      <pre className="m-0 font-mono text-[11px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--app-fg)]">
-        {logs.join('\n')}
-      </pre>
-    </AppScrollArea>
+    <div data-slot="streaming-log-viewer" className="relative">
+      <AppScrollArea
+        viewportRef={viewportRef}
+        className="h-40 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-muted)]/80"
+        viewportClassName="p-2.5"
+      >
+        <pre className="m-0 font-mono text-[11px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--app-fg)]">
+          {logs.join('\n')}
+        </pre>
+      </AppScrollArea>
+
+      {hasNew && !isNearBottom && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-end px-2.5">
+          <Button
+            type="button"
+            variant="soft"
+            size="sm"
+            onClick={() => scrollToBottom('smooth')}
+            className="pointer-events-auto h-7 rounded-full px-2.5 text-xs shadow-[var(--app-shadow-floating)]"
+          >
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{messages.activityQueue.jumpToLatest}</span>
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -297,7 +315,7 @@ export function ActivityQueueDrawer({
                   </div>
                 )}
 
-                {hasLogs && logsOpen && <StreamingLogViewer logs={logs} />}
+                {hasLogs && logsOpen && <StreamingLogViewer jobId={item.id} logs={logs} />}
               </div>
             )
           })}

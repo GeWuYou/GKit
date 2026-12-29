@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react'
 import { cn } from '../../lib/cn.js'
 
 export interface AppFormValidationFeedbackProps {
+  id?: string
   error?: string | null
   /** Optional target element ID; clicking the error message moves focus to that control. */
   fieldId?: string
@@ -11,7 +12,7 @@ export interface AppFormValidationFeedbackProps {
 /**
  * Accessible inline form validation feedback alert.
  */
-export function AppFormValidationFeedback({ error, fieldId, className }: AppFormValidationFeedbackProps) {
+export function AppFormValidationFeedback({ id, error, fieldId, className }: AppFormValidationFeedbackProps) {
   if (!error) return null
 
   const focusField = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -28,6 +29,7 @@ export function AppFormValidationFeedback({ error, fieldId, className }: AppForm
 
   return (
     <div
+      id={id}
       role="alert"
       aria-live="polite"
       className={cn(
