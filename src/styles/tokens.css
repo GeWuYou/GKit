@@ -1,5 +1,5 @@
 /*
- * @gewuyou/gkit-ui Design Tokens (v0.6.0)
+ * @gewuyou/gkit-ui Design Tokens (v0.8.0)
  * Three-layer authority: Primitive -> Semantic -> Component.
  * Supports light/dark modes, 4 accent presets (cobalt, sakura, astral, emerald),
  * calibrated D65 neutral surfaces ([data-surface='calibrated']), density modes,
@@ -101,13 +101,13 @@
   --app-surface-hover: #f2f5fa;
   --app-header-bg: rgb(255 255 255 / 84%);
 
-  /* Light Mode Foreground & Borders */
+  /* Light Mode Foreground & Borders (WCAG AA >=4.5:1 & 1.4.11 >=3.0:1 verified) */
   --app-fg: #1b2030;
   --app-fg-muted: #4b5568;
   --app-fg-faint: #606b82;
   --app-border: #e3e7f0;
-  --app-border-strong: #cbd5e1;
-  --app-border-control: #cbd5e1;
+  --app-border-strong: #7e8a9e;
+  --app-border-control: #7c889c;
 
   /* Dual Shadow Roles */
   --app-shadow-card: 0 1px 2px rgb(15 23 42 / 4%), 0 8px 24px rgb(15 23 42 / 6%);
@@ -220,6 +220,24 @@
   --app-accent-secondary: #2563eb;
 }
 
+/* Re-derive light accent ramps so nested [data-appearance-scope] never inherits stale cobalt tokens */
+:root[data-accent],
+[data-appearance-scope][data-accent] {
+  --app-primary-soft: color-mix(in srgb, var(--app-primary) 10%, var(--app-surface));
+  --app-primary-soft-strong: color-mix(in srgb, var(--app-primary) 16%, var(--app-surface));
+  --app-primary-border: color-mix(in srgb, var(--app-primary) 32%, transparent);
+  --app-ring: color-mix(in srgb, var(--app-primary) 34%, transparent);
+  --app-hero-wash: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--app-primary) 8%, transparent),
+    color-mix(in srgb, var(--app-accent-secondary) 6%, transparent) 55%,
+    transparent
+  );
+  --accent: var(--app-primary);
+  --accent-fg: var(--app-on-primary);
+  --ring: var(--app-ring);
+}
+
 /* ── Layer 2: Semantic Dark Mode (Root & Scoped) ───────────────────────────── */
 :root[data-theme='dark'],
 :root.dark,
@@ -238,8 +256,8 @@
   --app-fg-muted: #a4b0c9;
   --app-fg-faint: #8d9bb6;
   --app-border: #28334d;
-  --app-border-strong: #4a5b82;
-  --app-border-control: #5c6d94;
+  --app-border-strong: #5c6d94;
+  --app-border-control: #64769e;
 
   --app-shadow-card: 0 1px 2px rgb(0 0 0 / 28%), 0 10px 28px rgb(0 0 0 / 32%);
   --app-shadow-card-hover: 0 2px 8px rgb(0 0 0 / 36%), 0 16px 36px rgb(0 0 0 / 42%);
@@ -298,11 +316,29 @@
   --app-danger-border: color-mix(in srgb, var(--app-danger) 32%, transparent);
   --app-info-soft: color-mix(in srgb, var(--app-info) 14%, var(--app-surface));
   --app-info-border: color-mix(in srgb, var(--app-info) 32%, transparent);
+
+  /* Backward-compatible aliases (mirrored for scoped dark trees) */
+  --bg: var(--app-bg);
+  --bg-subtle: var(--app-surface-muted);
+  --surface: var(--app-surface);
+  --surface-elevated: var(--app-surface-raised);
+  --border: var(--app-border);
+  --border-strong: var(--app-border-strong);
+  --fg: var(--app-fg);
+  --fg-muted: var(--app-fg-muted);
+  --accent: var(--app-primary);
+  --accent-fg: var(--app-on-primary);
+  --success: var(--app-success);
+  --warning: var(--app-warning);
+  --danger: var(--app-danger);
+  --ring: var(--app-ring);
 }
 
 /* ── Accent Presets (Dark) ─────────────────────────────────────────────────── */
 :root[data-theme='dark'][data-accent='cobalt'],
 :root.dark[data-accent='cobalt'],
+:root[data-theme='dark'] [data-appearance-scope][data-accent='cobalt']:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-accent='cobalt']:not([data-theme='light']),
 [data-appearance-scope][data-theme='dark'][data-accent='cobalt'],
 [data-appearance-scope].dark[data-accent='cobalt'] {
   --app-primary: #60a5fa;
@@ -314,6 +350,8 @@
 
 :root[data-theme='dark'][data-accent='sakura'],
 :root.dark[data-accent='sakura'],
+:root[data-theme='dark'] [data-appearance-scope][data-accent='sakura']:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-accent='sakura']:not([data-theme='light']),
 [data-appearance-scope][data-theme='dark'][data-accent='sakura'],
 [data-appearance-scope].dark[data-accent='sakura'] {
   --app-primary: #f67da0;
@@ -325,6 +363,8 @@
 
 :root[data-theme='dark'][data-accent='astral'],
 :root.dark[data-accent='astral'],
+:root[data-theme='dark'] [data-appearance-scope][data-accent='astral']:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-accent='astral']:not([data-theme='light']),
 [data-appearance-scope][data-theme='dark'][data-accent='astral'],
 [data-appearance-scope].dark[data-accent='astral'] {
   --app-primary: #b5a3ff;
@@ -336,6 +376,8 @@
 
 :root[data-theme='dark'][data-accent='emerald'],
 :root.dark[data-accent='emerald'],
+:root[data-theme='dark'] [data-appearance-scope][data-accent='emerald']:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-accent='emerald']:not([data-theme='light']),
 [data-appearance-scope][data-theme='dark'][data-accent='emerald'],
 [data-appearance-scope].dark[data-accent='emerald'] {
   --app-primary: #5dd3a2;
@@ -343,6 +385,27 @@
   --app-primary-text: #79e0b5;
   --app-accent-secondary: #7aa8ff;
   --app-on-primary: #081c15;
+}
+
+:root[data-theme='dark'][data-accent],
+:root.dark[data-accent],
+:root[data-theme='dark'] [data-appearance-scope][data-accent]:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-accent]:not([data-theme='light']),
+[data-appearance-scope][data-theme='dark'][data-accent],
+[data-appearance-scope].dark[data-accent] {
+  --app-primary-soft: color-mix(in srgb, var(--app-primary) 14%, var(--app-surface));
+  --app-primary-soft-strong: color-mix(in srgb, var(--app-primary) 22%, var(--app-surface));
+  --app-primary-border: color-mix(in srgb, var(--app-primary) 36%, transparent);
+  --app-ring: color-mix(in srgb, var(--app-primary) 42%, transparent);
+  --app-hero-wash: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--app-primary) 13%, transparent),
+    color-mix(in srgb, var(--app-accent-secondary) 9%, transparent) 55%,
+    transparent
+  );
+  --accent: var(--app-primary);
+  --accent-fg: var(--app-on-primary);
+  --ring: var(--app-ring);
 }
 
 /* ── Calibrated Neutral Surface Contract (D65 Achromatic Grays) ────────────── */
@@ -354,10 +417,29 @@
   --app-surface-muted: #e3e3e3;
   --app-surface-hover: #eaeaea;
   --app-header-bg: rgb(236 236 236 / 90%);
+  --app-fg-faint: #525c70;
+  --app-danger: #b91c2c;
   --app-border: #d4d4d4;
-  --app-border-strong: #b8b8b8;
-  --app-border-control: #b8b8b8;
+  --app-border-strong: #7d7d7d;
+  --app-border-control: #767676;
+  --app-primary-soft: color-mix(in srgb, var(--app-primary) 10%, var(--app-surface));
+  --app-primary-soft-strong: color-mix(in srgb, var(--app-primary) 16%, var(--app-surface));
+  --app-primary-border: color-mix(in srgb, var(--app-primary) 32%, transparent);
+  --app-ring: color-mix(in srgb, var(--app-primary) 34%, transparent);
+  --app-success-soft: color-mix(in srgb, var(--app-success) 11%, var(--app-surface));
+  --app-warning-soft: color-mix(in srgb, var(--app-warning) 12%, var(--app-surface));
+  --app-danger-soft: color-mix(in srgb, var(--app-danger) 11%, var(--app-surface));
+  --app-danger-soft-hover: color-mix(in srgb, var(--app-danger) 17%, var(--app-surface));
+  --app-info-soft: color-mix(in srgb, var(--app-info) 11%, var(--app-surface));
   --app-hero-wash: none;
+  --bg: var(--app-bg);
+  --bg-subtle: var(--app-surface-muted);
+  --surface: var(--app-surface);
+  --surface-elevated: var(--app-surface-raised);
+  --border: var(--app-border);
+  --border-strong: var(--app-border-strong);
+  --danger: var(--app-danger);
+  --ring: var(--app-ring);
 }
 
 :root[data-theme='dark'][data-surface='calibrated'],
@@ -372,10 +454,29 @@
   --app-surface-muted: #1d1d1d;
   --app-surface-hover: #383838;
   --app-header-bg: rgb(24 24 24 / 90%);
+  --app-fg-faint: #9aa8c4;
+  --app-danger: #f58c96;
   --app-border: #333333;
-  --app-border-strong: #4d4d4d;
-  --app-border-control: #575757;
+  --app-border-strong: #787878;
+  --app-border-control: #828282;
+  --app-primary-soft: color-mix(in srgb, var(--app-primary) 14%, var(--app-surface));
+  --app-primary-soft-strong: color-mix(in srgb, var(--app-primary) 22%, var(--app-surface));
+  --app-primary-border: color-mix(in srgb, var(--app-primary) 36%, transparent);
+  --app-ring: color-mix(in srgb, var(--app-primary) 42%, transparent);
+  --app-success-soft: color-mix(in srgb, var(--app-success) 14%, var(--app-surface));
+  --app-warning-soft: color-mix(in srgb, var(--app-warning) 14%, var(--app-surface));
+  --app-danger-soft: color-mix(in srgb, var(--app-danger) 14%, var(--app-surface));
+  --app-danger-soft-hover: color-mix(in srgb, var(--app-danger) 22%, var(--app-surface));
+  --app-info-soft: color-mix(in srgb, var(--app-info) 14%, var(--app-surface));
   --app-hero-wash: none;
+  --bg: var(--app-bg);
+  --bg-subtle: var(--app-surface-muted);
+  --surface: var(--app-surface);
+  --surface-elevated: var(--app-surface-raised);
+  --border: var(--app-border);
+  --border-strong: var(--app-border-strong);
+  --danger: var(--app-danger);
+  --ring: var(--app-ring);
 }
 
 /* ── Density Overrides ─────────────────────────────────────────────────────── */

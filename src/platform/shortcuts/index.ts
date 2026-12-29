@@ -19,6 +19,7 @@ export type {
 export {
   ariaShortcut,
   formatShortcut,
+  isEditableTarget,
   matchesBinding,
   matchesChord,
   parseBinding,
@@ -27,12 +28,21 @@ export {
 } from './keys.js'
 export { createShortcutRuntime } from './runtime.js'
 export {
+  createShortcutStore,
+  useShortcutStore,
+  type ShortcutStore,
+  type ShortcutStoreOptions,
+  type ShortcutStoreSnapshot,
+} from './store.js'
+export {
   ShortcutProvider,
   useCommandBindings,
+  useEscapeCommand,
   useOptionalShortcutRuntime,
   useShortcutBoundary,
   useShortcutRuntime,
   useSubmitShortcut,
+  type EscapeCommandOptions,
   type ShortcutBoundaryOptions,
   type ShortcutProviderProps,
   type SubmitShortcutOptions,

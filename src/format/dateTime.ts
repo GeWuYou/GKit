@@ -146,3 +146,25 @@ export function formatTimeOnly(input: DateInput, options: Omit<DateTimeFormatOpt
   const key = `t:${locale}:${tz ?? 'local'}:${options.timeStyle ?? ''}:${includeSeconds ? '1' : '0'}`
   return getCachedFormatter(key, locale, intlOptions).format(date)
 }
+
+/**
+ * Formats 7 localized weekday labels starting from Sunday (`[Sun..Sat]`) using cached `Intl.DateTimeFormat`.
+ */
+export function formatWeekdayLabels(
+  locale?: string,
+  style: 'narrow' | 'short' | 'long' = 'short',
+): readonly [string, string, string, string, string, string, string] {
+  const normalized = normalizeIntlLocale(locale)
+  const key = `wd:${normalized}:${style}`
+  const formatter = getCachedFormatter(key, normalized, { weekday: style, timeZone: 'UTC' })
+  // 2024-01-07 is a Sunday in UTC
+  return [
+    formatter.format(new Date(Date.UTC(2024, 0, 7))),
+    formatter.format(new Date(Date.UTC(2024, 0, 8))),
+    formatter.format(new Date(Date.UTC(2024, 0, 9))),
+    formatter.format(new Date(Date.UTC(2024, 0, 10))),
+    formatter.format(new Date(Date.UTC(2024, 0, 11))),
+    formatter.format(new Date(Date.UTC(2024, 0, 12))),
+    formatter.format(new Date(Date.UTC(2024, 0, 13))),
+  ] as const
+}

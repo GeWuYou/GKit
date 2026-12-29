@@ -1,4 +1,11 @@
-import { ariaShortcut, matchesChord, parseBinding, shortcutIdentity, shortcutPlatform } from './keys.js'
+import {
+  ariaShortcut,
+  isEditableTarget,
+  matchesChord,
+  parseBinding,
+  shortcutIdentity,
+  shortcutPlatform,
+} from './keys.js'
 import type {
   CommandDefinition,
   ParsedBinding,
@@ -69,16 +76,6 @@ function isImeOrIgnoredEvent(event: KeyboardEvent): boolean {
     event.key === 'Dead' ||
     event.key === 'AltGraph'
   )
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true
-  if (target instanceof HTMLElement && target.isContentEditable) return true
-  const editableAttr = target.closest('[contenteditable]')?.getAttribute('contenteditable')
-  if (editableAttr === '' || editableAttr === 'true') return true
-  const role = target.getAttribute('role')
-  return role === 'textbox' || role === 'searchbox' || role === 'combobox'
 }
 
 function isWithinScopeRoot(scope: ShortcutScope, event: KeyboardEvent): boolean {

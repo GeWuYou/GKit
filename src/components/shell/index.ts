@@ -30,4 +30,9 @@ export { AppShellHeader, type AppShellHeaderProps } from './AppShellHeader.js'
 export { AppShellMobileBottomNav, type AppShellMobileBottomNavProps } from './AppShellMobileBottomNav.js'
 export { AppShellMoreSheet, type AppShellMoreSheetProps } from './AppShellMoreSheet.js'
 export { AppWorkbenchShell, type AppWorkbenchShellProps } from './AppWorkbenchShell.js'
-export { AppSplitWorkbenchShell, type AppSplitWorkbenchShellProps } from './AppSplitWorkbenchShell.js'
+export {
+  AppSplitWorkbenchShell,
+  type AppSplitWorkbenchShellProps,
+  type SplitWorkbenchHeaderControls,
+} from './AppSplitWorkbenchShell.js'
+export { SkipLink, type SkipLinkProps } from '../ui/SkipLink.js'

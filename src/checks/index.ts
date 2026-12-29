@@ -234,6 +234,29 @@ export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'dialog-feedback',
 ] as const
 
+export type GovernancePresetName = 'pre-build' | 'post-build' | 'all'
+
+export const GOVERNANCE_PRESETS: Readonly<Record<GovernancePresetName, readonly CheckName[]>> = {
+  'pre-build': [
+    'scrollbar',
+    'select-layout',
+    'skeleton',
+    'ui',
+    'theme-tokens',
+    'a11y',
+    'design-tokens',
+    'boundaries',
+    'file-size',
+    'i18n',
+    'mock-exclusion',
+    'interaction',
+    'button-layout',
+    'dialog-feedback',
+  ],
+  'post-build': ['performance-budget', 'mock-exclusion'],
+  all: ALL_CHECK_NAMES,
+}
+
 export interface GKitChecksConfig {
   /** Optional relative file allow-list applied across checks (e.g. from `--files-json`). */
   files?: readonly string[]

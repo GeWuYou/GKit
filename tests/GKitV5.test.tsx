@@ -28,12 +28,14 @@ describe('GKit v0.5.0 Gold Shimmer, AppStatCard, AppStageProgress, and Sticky Di
     const root = path.resolve(import.meta.dirname, '..')
     const tokensCss = fs.readFileSync(path.join(root, 'src/styles/tokens.css'), 'utf8')
     const stylesCss = fs.readFileSync(path.join(root, 'src/styles/styles.css'), 'utf8')
+    const keyframesCss = fs.readFileSync(path.join(root, 'src/styles/keyframes.css'), 'utf8')
 
     for (const token of ['--app-gold-start', '--app-gold-mid', '--app-gold-end', '--app-gold-text']) {
       expect(tokensCss.match(new RegExp(token, 'g'))?.length).toBeGreaterThanOrEqual(2)
     }
 
-    expect(stylesCss).toContain('@keyframes app-gold-sheen')
+    expect(stylesCss).toContain("@import './keyframes.css';")
+    expect(keyframesCss).toContain('@keyframes app-gold-sheen')
     expect(stylesCss).toContain('.app-text-gold-shimmer')
     expect(stylesCss).toContain('color: var(--app-gold-text);')
     expect(stylesCss.split('\n').length).toBeLessThanOrEqual(500)

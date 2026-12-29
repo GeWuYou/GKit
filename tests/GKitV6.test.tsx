@@ -380,8 +380,8 @@ describe('Deliverable 2 & 3: Provider, Primitives, Overlays, Toasts, DataTable &
       </WorkbenchUiProvider>,
     )
 
-    // Persistent aria-live region mounted even with 0 toasts
-    expect(screen.getByTestId('app-toaster')).toHaveAttribute('aria-live', 'polite')
+    // Outer toaster landmark avoids nested aria-live (items expose role="status"/"alert" directly)
+    expect(screen.getByTestId('app-toaster')).not.toHaveAttribute('aria-live')
 
     fireEvent.click(screen.getByRole('button', { name: 'Push Success' }))
     fireEvent.click(screen.getByRole('button', { name: 'Push Error' }))

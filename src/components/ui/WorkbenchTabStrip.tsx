@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Pin, PinOff, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
+import { isEditableTarget } from '../../platform/shortcuts/keys.js'
 import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppHorizontalScroll } from './AppHorizontalScroll.js'
 import { Button } from './Button.js'
@@ -44,14 +45,6 @@ export interface WorkbenchTabStripProps {
   testId?: string
   /** Optional custom `data-*` attributes applied to each tab wrapper element. */
   getTabDataAttributes?: (tab: WorkbenchTabItem) => Record<string, string | undefined>
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
-  if (target.isContentEditable) return true
-  return Boolean(target.closest('[contenteditable="true"]'))
 }
 
 function isTabClosable(tab: WorkbenchTabItem): boolean {

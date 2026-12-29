@@ -1,5 +1,15 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, ArrowUpCircle, Loader2, RefreshCw, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  Loader2,
+  RefreshCw,
+  RotateCw,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react'
+import type { VersionArrivalStatus } from '../../hooks/useVersionArrivalPoll.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppCodeBlock } from './AppCodeBlock.js'
@@ -21,6 +31,14 @@ import {
 } from './Dialog.js'
 
 export type ReleaseUpdateCheckStatus = 'available' | 'up-to-date' | 'cached' | 'check-failed' | 'unknown'
+
+export interface ReleaseUpdateArrivalState {
+  status: VersionArrivalStatus
+  reconnecting?: boolean
+  arrived?: boolean
+  timedOut?: boolean
+  lastVersion?: string | null
+}
 
 export interface AppReleaseUpdateDialogProps {
   open: boolean
@@ -56,6 +74,12 @@ export interface AppReleaseUpdateDialogProps {
   applyLabel?: string
   /** Optional multi-stage update progress card props rendered via `<AppStageProgress>`. */
   progress?: AppStageProgressProps | null
+  /** Optional version-arrival polling state (from `useVersionArrivalPoll` or `useReleaseUpdateController`). */
+  arrival?: ReleaseUpdateArrivalState | null
+  /** Optional callback invoked when the user clicks reload after the new version arrives. */
+  onReload?: () => void
+  /** Custom label for the reload button shown when `arrival.status === 'arrived'`. */
+  reloadLabel?: string
   /** Optional callback to trigger a release check. */
   onCheckNow?: () => void
   /** Optional callback to trigger applying the update. */
@@ -105,6 +129,9 @@ export function AppReleaseUpdateDialog({
   applyDisabled = false,
   applyLabel,
   progress,
+  arrival,
+  onReload,
+  reloadLabel,
   onCheckNow,
   onApplyNow,
   extraContent,
@@ -115,7 +142,32 @@ export function AppReleaseUpdateDialog({
   const t = messages.releaseUpdate
 
   const isAvailable = status === 'available'
-  const isRunning = Boolean(applying || progress?.status === 'running')
+  const arrivalPolling = arrival?.status === 'polling' || arrival?.status === 'reconnecting'
+  const arrivalArrived = Boolean(arrival?.arrived || arrival?.status === 'arrived')
+  const arrivalTimedOut = Boolean(arrival?.timedOut || arrival?.status === 'timed-out')
+
+  const effectiveProgress: AppStageProgressProps | null =
+    progress ??
+    (arrival && arrival.status !== 'idle'
+      ? {
+          title: arrivalArrived
+            ? t.succeeded
+            : arrivalTimedOut
+              ? t.failed
+              : arrival.status === 'reconnecting'
+                ? t.reconnecting
+                : t.restarting,
+          status: arrivalArrived ? 'succeeded' : arrivalTimedOut ? 'failed' : 'running',
+          activeStepKey: arrivalArrived ? 'arrived' : arrival.status === 'reconnecting' ? 'reconnect' : 'restart',
+          steps: [
+            { key: 'restart', label: t.restarting },
+            { key: 'reconnect', label: t.reconnecting },
+            { key: 'arrived', label: t.succeeded },
+          ],
+        }
+      : null)
+
+  const isRunning = Boolean(applying || arrivalPolling || effectiveProgress?.status === 'running')
 
   const statusBadgeMeta: { variant: BadgeProps['variant']; label: string; dot?: boolean; pulse?: boolean } = (() => {
     if (checking) return { variant: 'neutral', label: t.checking }
@@ -249,7 +301,7 @@ export function AppReleaseUpdateDialog({
               </div>
             )}
 
-            {progress && <AppStageProgress {...progress} />}
+            {effectiveProgress && <AppStageProgress {...effectiveProgress} />}
 
             {assetSha256 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-muted)]/45 px-3.5 py-2.5 text-xs">
@@ -281,15 +333,27 @@ export function AppReleaseUpdateDialog({
           >
             {messages.common.close}
           </Button>
-          {canApply && onApplyNow && (
-            <Button type="button" onClick={onApplyNow} disabled={applyDisabled || applying || checking}>
-              {applying ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{applyLabel ?? (applying ? t.applying : t.applyNow)}</span>
+          {arrivalArrived && onReload ? (
+            <Button type="button" onClick={onReload}>
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              <span>{reloadLabel ?? t.reloadNow}</span>
             </Button>
+          ) : (
+            canApply &&
+            onApplyNow && (
+              <Button
+                type="button"
+                onClick={onApplyNow}
+                disabled={applyDisabled || applying || arrivalPolling || checking}
+              >
+                {applying || arrivalPolling ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{applyLabel ?? (applying ? t.applying : arrivalPolling ? t.reconnecting : t.applyNow)}</span>
+              </Button>
+            )
           )}
         </DialogFooter>
       </DialogContent>

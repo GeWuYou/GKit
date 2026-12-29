@@ -8,8 +8,10 @@ import {
   AppAdaptivePageHeader,
   AppCombobox,
   AppConflictBanner,
+  AppConnectionStatusBadge,
   AppContextMenu,
   AppDateRangePicker,
+  AppDraftToolbar,
   AppInlineEditInput,
   AppOverflowText,
   AppReleaseUpdateDialog,
@@ -272,11 +274,23 @@ function ProWorkbenchV7Showcase() {
         <div className="space-y-4 p-4" data-testid="qa-split-stage">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <ViewModeToggle value={viewMode} onValueChange={setViewMode} ariaLabel="View mode" />
-            <AppActionMenu actions={menuActions} label="Item actions">
-              <Button size="sm" variant="outline">
-                Item actions
-              </Button>
-            </AppActionMenu>
+            <div className="flex flex-wrap items-center gap-2">
+              <AppDraftToolbar
+                isDirty={showConflict}
+                canUndo
+                canRedo={false}
+                onUndo={() => {}}
+                onRedo={() => {}}
+                onDiscard={() => setShowConflict(false)}
+                onSave={() => setShowConflict(false)}
+              />
+              <AppConnectionStatusBadge status="connected" label="Live" tooltip="SSE stream connected" />
+              <AppActionMenu actions={menuActions} label="Item actions">
+                <Button size="sm" variant="outline">
+                  Item actions
+                </Button>
+              </AppActionMenu>
+            </div>
           </div>
 
           {showConflict && (

@@ -29,6 +29,8 @@ export interface SplitCurtainCompareProps {
   showLabels?: boolean
   pixelated?: boolean
   ariaLabel?: string
+  /** Optional overlay layer rendered inside the split stage below the draggable handle (`z-10`). */
+  stageOverlay?: ReactNode
   className?: string
   height?: number | string
 }
@@ -50,6 +52,7 @@ export function SplitCurtainCompare({
   showLabels = true,
   pixelated = false,
   ariaLabel,
+  stageOverlay,
   className,
   height = 340,
 }: SplitCurtainCompareProps) {
@@ -145,6 +148,19 @@ export function SplitCurtainCompare({
     [position, updatePosition],
   )
 
+  const handleStagePointerDown = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-compare-pin-overlay="true"], [data-compare-pin="true"]')
+      ) {
+        return
+      }
+      handlePointerDown(event)
+    },
+    [handlePointerDown],
+  )
+
   const stageHeight = typeof height === 'number' ? `${height}px` : height
   const roundedPosition = Math.round(position)
 
@@ -152,7 +168,7 @@ export function SplitCurtainCompare({
     <div
       ref={stageRef}
       data-testid="split-curtain-stage"
-      onPointerDown={handlePointerDown}
+      onPointerDown={handleStagePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
@@ -194,6 +210,8 @@ export function SplitCurtainCompare({
         </>
       )}
 
+      {stageOverlay}
+
       {/* Draggable vertical curtain divider & accessible slider handle */}
       <div
         role="slider"
@@ -210,7 +228,7 @@ export function SplitCurtainCompare({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="group absolute inset-y-0 -translate-x-1/2 flex w-6 cursor-ew-resize items-center justify-center focus-visible:outline-none"
+        className="group absolute inset-y-0 z-20 -translate-x-1/2 flex w-6 cursor-ew-resize items-center justify-center focus-visible:outline-none"
         style={{ left: `${position}%` }}
       >
         <span aria-hidden="true" className="h-full w-0.5 bg-[var(--app-primary)] shadow-[var(--app-shadow-floating)]" />

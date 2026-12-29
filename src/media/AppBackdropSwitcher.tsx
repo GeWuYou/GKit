@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { cn } from '../lib/cn.js'
 import { useWorkbenchUi } from '../provider/WorkbenchUiProvider.js'
 
-export type BuiltinMediaBackdropId = 'dark' | 'mid' | 'light' | 'checker'
+export type BuiltinMediaBackdropId = 'dark' | 'mid' | 'light' | 'white' | 'clay' | 'checker'
 export type MediaBackdropId = BuiltinMediaBackdropId | (string & {})
 
 export interface MediaBackdropPreset {
@@ -19,6 +19,15 @@ export const DEFAULT_MEDIA_BACKDROPS: readonly MediaBackdropPreset[] = [
   { id: 'dark', className: 'gkit-media-backdrop-dark' },
   { id: 'mid', className: 'gkit-media-backdrop-mid' },
   { id: 'light', className: 'gkit-media-backdrop-light' },
+  { id: 'checker', className: 'gkit-media-backdrop-checker' },
+]
+
+export const EXTENDED_MEDIA_BACKDROPS: readonly MediaBackdropPreset[] = [
+  { id: 'dark', className: 'gkit-media-backdrop-dark' },
+  { id: 'mid', className: 'gkit-media-backdrop-mid' },
+  { id: 'light', className: 'gkit-media-backdrop-light' },
+  { id: 'white', className: 'gkit-media-backdrop-white' },
+  { id: 'clay', className: 'gkit-media-backdrop-clay' },
   { id: 'checker', className: 'gkit-media-backdrop-checker' },
 ]
 
@@ -53,6 +62,12 @@ export function getMediaBackdropStyle(
   if (backdrop === 'light') {
     return { backgroundColor: 'var(--gkit-media-backdrop-light)' }
   }
+  if (backdrop === 'white') {
+    return { backgroundColor: 'var(--gkit-media-backdrop-white)' }
+  }
+  if (backdrop === 'clay') {
+    return { backgroundColor: 'var(--gkit-media-backdrop-clay)' }
+  }
   if (backdrop === 'checker') {
     return CHECKER_STYLE
   }
@@ -68,6 +83,8 @@ export function getMediaBackdropClassName(backdrop: MediaBackdropId, presets?: r
   if (backdrop === 'dark') return 'gkit-media-backdrop-dark'
   if (backdrop === 'mid') return 'gkit-media-backdrop-mid'
   if (backdrop === 'light') return 'gkit-media-backdrop-light'
+  if (backdrop === 'white') return 'gkit-media-backdrop-white'
+  if (backdrop === 'clay') return 'gkit-media-backdrop-clay'
   if (backdrop === 'checker') return 'gkit-media-backdrop-checker'
   return ''
 }
@@ -101,6 +118,8 @@ export function AppBackdropSwitcher({
     if (preset.id === 'dark') return messages.media.backdropDark
     if (preset.id === 'mid') return messages.media.backdropMid
     if (preset.id === 'light') return messages.media.backdropLight
+    if (preset.id === 'white') return messages.media.backdropWhite
+    if (preset.id === 'clay') return messages.media.backdropClay
     if (preset.id === 'checker') return messages.media.backdropChecker
     return preset.id
   }

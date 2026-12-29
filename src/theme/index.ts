@@ -5,6 +5,7 @@ export {
   parseCssColor,
   readableColor,
   relativeLuminance,
+  resolveTokenColor,
   rgbToHex,
   softPrimaryRamp,
   type ContrastAuditPair,

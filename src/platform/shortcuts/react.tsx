@@ -8,6 +8,7 @@ import type {
   ShortcutPlatform,
   ShortcutRuntime,
   ShortcutScope,
+  ShortcutScopeKind,
 } from './types.js'
 
 const ShortcutRuntimeContext = createContext<ShortcutRuntime | null>(null)
@@ -196,7 +197,26 @@ export function useSubmitShortcut(options: SubmitShortcutOptions): void {
   latestRef.current = options
 
   useEffect(() => {
-    if (!runtime || !enabled) return
+    if (!enabled) return
+
+    if (!runtime) {
+      if (typeof window === 'undefined') return
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.isComposing || event.key !== 'Enter') return
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+        if (latestRef.current.enabled === false) return
+        const root = latestRef.current.ref?.current
+        if (hasRef && root) {
+          const targetInside = event.target instanceof Node && root.contains(event.target)
+          const activeInside = document.activeElement instanceof Node && root.contains(document.activeElement)
+          if (!targetInside && !activeInside) return
+        }
+        event.preventDefault()
+        void latestRef.current.onSubmit()
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
 
     const scope: ShortcutScope = {
       id: `${id}:scope`,
@@ -222,4 +242,78 @@ export function useSubmitShortcut(options: SubmitShortcutOptions): void {
 
     return runtime.register(scope, [command], [binding])
   }, [runtime, id, enabled, label, hasRef])
+}
+
+export interface EscapeCommandOptions {
+  onEscape: () => void | Promise<unknown>
+  enabled?: boolean
+  scopeKind?: ShortcutScopeKind
+  ref?: RefObject<Element | null>
+  allowInput?: boolean
+  id?: string
+  label?: string
+}
+
+/**
+ * Registers an `Escape` command on `ShortcutRuntime` when a `<ShortcutProvider>` is mounted,
+ * and falls back cleanly to a `window` `keydown` listener when used standalone.
+ */
+export function useEscapeCommand(options: EscapeCommandOptions): void {
+  const runtime = useOptionalShortcutRuntime()
+  const generatedId = useId()
+  const id = options.id ?? `escape-command-${generatedId}`
+  const enabled = options.enabled ?? true
+  const scopeKind = options.scopeKind ?? 'overlay'
+  const allowInput = options.allowInput ?? true
+  const label = options.label ?? 'Close'
+  const hasRef = options.ref !== undefined
+
+  const latestRef = useRef(options)
+  latestRef.current = options
+
+  useEffect(() => {
+    if (!enabled) return
+
+    if (!runtime) {
+      if (typeof window === 'undefined') return
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return
+        if (latestRef.current.enabled === false) return
+        const root = latestRef.current.ref?.current
+        if (hasRef && root) {
+          const targetInside = event.target instanceof Node && root.contains(event.target)
+          const activeInside = document.activeElement instanceof Node && root.contains(document.activeElement)
+          if (!targetInside && !activeInside) return
+        }
+        event.preventDefault()
+        void latestRef.current.onEscape()
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+
+    const scope: ShortcutScope = {
+      id: `${id}:scope`,
+      kind: scopeKind,
+      withinRoot: hasRef,
+      active: () => latestRef.current.enabled !== false,
+      root: () => latestRef.current.ref?.current ?? null,
+    }
+
+    const command: CommandDefinition = {
+      id,
+      label,
+      canExecute: () => latestRef.current.enabled !== false,
+      execute: () => latestRef.current.onEscape(),
+    }
+
+    const binding: ShortcutBinding = {
+      command: id,
+      keys: ['Escape'],
+      category: 'essential',
+      allowInput,
+    }
+
+    return runtime.register(scope, [command], [binding])
+  }, [runtime, id, enabled, scopeKind, allowInput, label, hasRef])
 }

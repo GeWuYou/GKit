@@ -4,9 +4,11 @@ import { Button } from '../src/index.js'
 import {
   AppBackdropSwitcher,
   AppCompareLightbox,
+  EXTENDED_MEDIA_BACKDROPS,
   MediaViewportCanvas,
   SplitCurtainCompare,
   type MediaBackdropId,
+  type MediaComparePin,
 } from '../src/media/index.js'
 import { AppEChart, useChartPalette } from '../src/charts/index.js'
 import { formatBytes, formatDateTime, formatDuration, formatPercent } from '../src/format/index.js'
@@ -28,6 +30,7 @@ const AFTER_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
 function MediaAndChartsV7Showcase() {
   const [backdrop, setBackdrop] = useState<MediaBackdropId>('checker')
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [pins, setPins] = useState<MediaComparePin[]>([{ id: 'pin-1', x: 0.4, y: 0.5, label: '1' }])
   const palette = useChartPalette()
 
   const chartOption = useMemo(
@@ -52,7 +55,12 @@ function MediaAndChartsV7Showcase() {
   return (
     <div className="space-y-6 bg-[var(--app-bg)] p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <AppBackdropSwitcher value={backdrop} onChange={setBackdrop} />
+        <AppBackdropSwitcher
+          value={backdrop}
+          onChange={setBackdrop}
+          presets={EXTENDED_MEDIA_BACKDROPS}
+          ariaLabel="Backdrop"
+        />
         <Button data-testid="qa-open-compare-lightbox" size="sm" onClick={() => setLightboxOpen(true)}>
           Open Compare Lightbox
         </Button>
@@ -102,6 +110,18 @@ function MediaAndChartsV7Showcase() {
           afterUrl: AFTER_SVG,
           beforeUrl: BEFORE_SVG,
         }}
+        pins={pins}
+        onPinAdd={(coords) =>
+          setPins((prev) => [...prev, { id: `pin-${prev.length + 1}`, ...coords, label: String(prev.length + 1) }])
+        }
+        headerExtra={<span className="text-xs text-[var(--app-fg-muted)]">v0.8.0</span>}
+        sidePanel={
+          <div className="space-y-2 text-xs text-[var(--app-fg-muted)]" data-testid="qa-compare-side-panel">
+            <div className="font-semibold text-[var(--app-fg)]">Pins ({pins.length})</div>
+            <div>Click canvas (&lt;4px) to drop a review pin.</div>
+          </div>
+        }
+        footerExtra={<span className="text-xs text-[var(--app-fg-muted)]">Total pins: {pins.length}</span>}
         footerActions={
           <Button size="sm" variant="outline" onClick={() => setLightboxOpen(false)}>
             Mark Reviewed

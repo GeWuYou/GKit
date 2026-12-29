@@ -1,5 +1,5 @@
 /*
- * @gewuyou/gkit-ui Workbench Base Styles, Horizontal Scroll Masks & Motion (v0.6.0)
+ * @gewuyou/gkit-ui Workbench Base Styles, Horizontal Scroll Masks & Motion (v0.8.0)
  * Layered for Tailwind CSS v4 cascade compatibility (@layer base / @layer components).
  */
 @import './keyframes.css';
@@ -39,15 +39,6 @@
     caret-color: var(--app-fg);
     box-shadow: 0 0 0 1000px var(--app-surface) inset;
     transition: background-color 9999s ease-out 0s;
-  }
-}
-
-@keyframes app-gold-sheen {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
   }
 }
 
@@ -369,13 +360,81 @@
   }
 }
 
+@media (prefers-contrast: more) {
+  :root,
+  [data-appearance-scope][data-theme='light'] {
+    --app-fg-muted: #2d3648;
+    --app-fg-faint: #3f4a5f;
+    --app-border: #94a3b8;
+    --app-border-strong: #475569;
+    --app-border-control: #475569;
+  }
+  :root[data-theme='dark'],
+  :root.dark,
+  [data-appearance-scope][data-theme='dark'],
+  [data-appearance-scope].dark {
+    --app-fg-muted: #cbd5e1;
+    --app-fg-faint: #b4c2d8;
+    --app-border: #64748b;
+    --app-border-strong: #94a3b8;
+    --app-border-control: #94a3b8;
+  }
+  .app-surface-card {
+    border-width: 1.5px;
+  }
+}
+
 @media (forced-colors: active) {
   .app-surface-card,
   .app-glass-header,
-  .app-rail-indicator[data-active='true'] {
+  .app-rail-indicator[data-active='true'],
+  [data-slot='badge'] {
     border: 1px solid CanvasText;
     box-shadow: none;
     background-image: none;
+  }
+  [role='switch'] {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background-color: Canvas;
+  }
+  [role='switch'][data-state='checked'] {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+  [role='switch'] > span {
+    background-color: ButtonText;
+  }
+  [role='switch'][data-state='checked'] > span {
+    background-color: HighlightText;
+  }
+  [role='checkbox'] {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background-color: Canvas;
+    color: ButtonText;
+  }
+  [role='checkbox'][data-state='checked'],
+  [role='checkbox'][data-state='indeterminate'] {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  [role='slider'] {
+    forced-color-adjust: none;
+    border: 2px solid Highlight;
+    background-color: Canvas;
+  }
+  [data-orientation='horizontal'] > span[data-orientation='horizontal'] {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+  }
+  tr[aria-selected='true'],
+  [data-selected='true'],
+  [role='option'][aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
   :focus-visible {
     outline: 2px solid Highlight !important;

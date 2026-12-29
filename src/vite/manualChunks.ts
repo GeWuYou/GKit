@@ -10,6 +10,10 @@ export interface ManualChunkRule {
 export interface WorkbenchManualChunksOptions {
   extraChunks?: readonly ManualChunkRule[] | Record<string, readonly ManualChunkMatcher[]>
   includeOptionalVendors?: boolean | readonly OptionalVendorKey[]
+  /** Split `@gewuyou/gkit-ui` dist subpaths into dedicated chunks (`vendor-gkit-charts`, `vendor-gkit-media`, etc.). Defaults to `false`. */
+  splitGKitSubpaths?: boolean
+  /** Split `@radix-ui/*` into `vendor-radix-overlays` and `vendor-radix-core` tiers. Defaults to `false`. */
+  splitRadixByTier?: boolean
   fallbackChunk?: string | false
 }
 
@@ -18,6 +22,36 @@ const ALL_OPTIONAL_VENDORS: readonly OptionalVendorKey[] = ['tanstack', 'router'
 const REACT_PACKAGES = new Set(['react', 'react-dom', 'scheduler'])
 const ROUTER_PACKAGES = new Set(['react-router', 'react-router-dom', '@remix-run/router'])
 const CHARTS_PACKAGES = new Set(['echarts', 'zrender'])
+const RADIX_OVERLAY_PACKAGES = new Set([
+  '@radix-ui/react-dialog',
+  '@radix-ui/react-alert-dialog',
+  '@radix-ui/react-popover',
+  '@radix-ui/react-dropdown-menu',
+  '@radix-ui/react-select',
+  '@radix-ui/react-tooltip',
+  '@radix-ui/react-context-menu',
+  '@radix-ui/react-hover-card',
+  '@radix-ui/react-menubar',
+  '@radix-ui/react-navigation-menu',
+])
+
+const GKIT_SUBPATH_CHUNKS: ReadonlyArray<readonly [string, string]> = [
+  ['/dist/charts/', 'vendor-gkit-charts'],
+  ['/dist/media/', 'vendor-gkit-media'],
+  ['/dist/components/data/', 'vendor-gkit-data'],
+  ['/dist/components/shell/', 'vendor-gkit-shell'],
+  ['/dist/realtime/', 'vendor-gkit-realtime'],
+  ['/dist/platform/', 'vendor-gkit-platform'],
+  ['/dist/format/', 'vendor-gkit-format'],
+  ['/dist/theme/', 'vendor-gkit-theme'],
+]
+
+function resolveGKitSubpathChunk(normalizedId: string): string {
+  for (const [fragment, chunkName] of GKIT_SUBPATH_CHUNKS) {
+    if (normalizedId.includes(fragment)) return chunkName
+  }
+  return 'vendor-gkit-core'
+}
 
 function normalizeModuleId(id: string): string {
   return id.replace(/\\/g, '/')
@@ -85,6 +119,8 @@ export function createWorkbenchManualChunks(
 ): (id: string) => string | undefined {
   const extraRules = normalizeExtraRules(options.extraChunks)
   const optionalVendors = resolveOptionalVendors(options.includeOptionalVendors)
+  const splitGKitSubpaths = options.splitGKitSubpaths ?? false
+  const splitRadixByTier = options.splitRadixByTier ?? false
   const fallbackChunk = options.fallbackChunk
 
   return (id: string): string | undefined => {
@@ -107,6 +143,9 @@ export function createWorkbenchManualChunks(
     }
 
     if (packageName.startsWith('@radix-ui/')) {
+      if (splitRadixByTier) {
+        return RADIX_OVERLAY_PACKAGES.has(packageName) ? 'vendor-radix-overlays' : 'vendor-radix-core'
+      }
       return 'vendor-radix'
     }
 
@@ -115,7 +154,7 @@ export function createWorkbenchManualChunks(
     }
 
     if (packageName === '@gewuyou/gkit-ui') {
-      return 'vendor-gkit'
+      return splitGKitSubpaths ? resolveGKitSubpathChunk(normalizedId) : 'vendor-gkit'
     }
 
     if (optionalVendors.has('tanstack') && packageName.startsWith('@tanstack/')) {

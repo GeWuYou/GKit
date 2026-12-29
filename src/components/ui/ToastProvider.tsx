@@ -24,13 +24,15 @@ export interface EnqueueToastOptions {
   kind?: ToastKind
   title?: string
   text: string
-  /** Auto-dismiss duration in ms. Set `0` to keep until manually dismissed. Defaults to `4000` (or `6000` for errors). */
+  /**
+   * Auto-dismiss duration in ms. Set `0` to keep until manually dismissed.
+   * Defaults to `0` when `action` is provided, `6000` for errors, and `4000` otherwise.
+   */
   durationMs?: number
   action?: ToastAction
 }
 
-export interface ToastQueueContextValue {
-  toasts: readonly ToastEntry[]
+export interface ToastActionsContextValue {
   push: (options: EnqueueToastOptions) => number
   toast: (kind: ToastKind, text: string, extra?: Omit<EnqueueToastOptions, 'kind' | 'text'>) => number
   success: (text: string, extra?: Omit<EnqueueToastOptions, 'kind' | 'text'>) => number
@@ -41,22 +43,88 @@ export interface ToastQueueContextValue {
   dismissAll: () => void
 }
 
+export interface ToastQueueContextValue extends ToastActionsContextValue {
+  toasts: readonly ToastEntry[]
+}
+
+export interface ToastChannelListener {
+  onPush: (options: EnqueueToastOptions, id: number) => void
+  onDismiss: (id: number) => void
+  onDismissAll: () => void
+}
+
+export interface ToastChannel extends ToastActionsContextValue {
+  subscribe: (listener: ToastChannelListener) => () => void
+}
+
 const DEFAULT_DURATION_MS = 4000
 const DEFAULT_ERROR_DURATION_MS = 6000
+let globalToastIdCounter = 0
 
-const ToastQueueContext = createContext<ToastQueueContextValue | null>(null)
+function nextToastId(): number {
+  globalToastIdCounter += 1
+  return globalToastIdCounter
+}
+
+/**
+ * Imperative toast channel bridging non-React code (API clients, caches, workers)
+ * to a mounted `<ToastProvider channel={channel}>`.
+ */
+export function createToastChannel(): ToastChannel {
+  const listeners = new Set<ToastChannelListener>()
+
+  const push = (options: EnqueueToastOptions): number => {
+    const id = nextToastId()
+    for (const listener of listeners) listener.onPush(options, id)
+    return id
+  }
+
+  const toast = (kind: ToastKind, text: string, extra?: Omit<EnqueueToastOptions, 'kind' | 'text'>): number =>
+    push({ ...extra, kind, text })
+
+  const dismiss = (id: number): void => {
+    for (const listener of listeners) listener.onDismiss(id)
+  }
+
+  const dismissAll = (): void => {
+    for (const listener of listeners) listener.onDismissAll()
+  }
+
+  return {
+    push,
+    toast,
+    success: (text, extra) => toast('success', text, extra),
+    error: (text, extra) => toast('error', text, extra),
+    warning: (text, extra) => toast('warning', text, extra),
+    info: (text, extra) => toast('info', text, extra),
+    dismiss,
+    dismissAll,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+const ToastStateContext = createContext<readonly ToastEntry[] | null>(null)
+const ToastActionsContext = createContext<ToastActionsContextValue | null>(null)
 
 export interface ToastProviderProps {
   /** Maximum toasts kept in queue. Defaults to `5`. */
   maxQueue?: number
   /** Automatically render `<AppToaster />` inside the provider. Defaults to `false`. */
   renderToaster?: boolean
+  /** Optional imperative `createToastChannel()` instance bridged into this provider. */
+  channel?: ToastChannel
   children: ReactNode
 }
 
-export function ToastProvider({ maxQueue = 5, renderToaster = false, children }: ToastProviderProps) {
+export function ToastProvider({ maxQueue = 5, renderToaster = false, channel, children }: ToastProviderProps) {
   const [toasts, setToasts] = useState<ToastEntry[]>([])
-  const idRef = useRef(0)
+  const maxQueueRef = useRef(maxQueue)
+  maxQueueRef.current = maxQueue
 
   const dismiss = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id))
@@ -66,24 +134,24 @@ export function ToastProvider({ maxQueue = 5, renderToaster = false, children }:
     setToasts([])
   }, [])
 
+  const enqueueWithId = useCallback((options: EnqueueToastOptions, id: number): number => {
+    const kind: ToastKind = options.kind ?? 'info'
+    const defaultDuration = options.action ? 0 : kind === 'error' ? DEFAULT_ERROR_DURATION_MS : DEFAULT_DURATION_MS
+    const entry: ToastEntry = {
+      id,
+      kind,
+      title: options.title,
+      text: options.text,
+      durationMs: options.durationMs ?? defaultDuration,
+      action: options.action,
+    }
+    setToasts((prev) => [...prev, entry].slice(-Math.max(1, maxQueueRef.current)))
+    return id
+  }, [])
+
   const push = useCallback(
-    (options: EnqueueToastOptions): number => {
-      idRef.current += 1
-      const id = idRef.current
-      const kind: ToastKind = options.kind ?? 'info'
-      const defaultDuration = kind === 'error' ? DEFAULT_ERROR_DURATION_MS : DEFAULT_DURATION_MS
-      const entry: ToastEntry = {
-        id,
-        kind,
-        title: options.title,
-        text: options.text,
-        durationMs: options.durationMs ?? defaultDuration,
-        action: options.action,
-      }
-      setToasts((prev) => [...prev, entry].slice(-Math.max(1, maxQueue)))
-      return id
-    },
-    [maxQueue],
+    (options: EnqueueToastOptions): number => enqueueWithId(options, nextToastId()),
+    [enqueueWithId],
   )
 
   const toast = useCallback(
@@ -92,9 +160,19 @@ export function ToastProvider({ maxQueue = 5, renderToaster = false, children }:
     [push],
   )
 
-  const value = useMemo<ToastQueueContextValue>(
+  useEffect(() => {
+    if (!channel) return
+    return channel.subscribe({
+      onPush: (options, id) => {
+        enqueueWithId(options, id)
+      },
+      onDismiss: dismiss,
+      onDismissAll: dismissAll,
+    })
+  }, [channel, dismiss, dismissAll, enqueueWithId])
+
+  const actions = useMemo<ToastActionsContextValue>(
     () => ({
-      toasts,
       push,
       toast,
       success: (text, extra) => toast('success', text, extra),
@@ -104,23 +182,45 @@ export function ToastProvider({ maxQueue = 5, renderToaster = false, children }:
       dismiss,
       dismissAll,
     }),
-    [toasts, push, toast, dismiss, dismissAll],
+    [push, toast, dismiss, dismissAll],
   )
 
   return (
-    <ToastQueueContext.Provider value={value}>
-      {children}
-      {renderToaster && <AppToaster />}
-    </ToastQueueContext.Provider>
+    <ToastActionsContext.Provider value={actions}>
+      <ToastStateContext.Provider value={toasts}>
+        {children}
+        {renderToaster && <AppToaster />}
+      </ToastStateContext.Provider>
+    </ToastActionsContext.Provider>
   )
 }
 
-export function useToastQueue(): ToastQueueContextValue {
-  const ctx = useContext(ToastQueueContext)
+/**
+ * Action-only toast hook that does NOT re-render consumers when toasts are enqueued or dismissed.
+ */
+export function useToastActions(): ToastActionsContextValue {
+  const ctx = useContext(ToastActionsContext)
   if (!ctx) {
-    throw new Error('useToastQueue must be used within a <ToastProvider>')
+    throw new Error('useToastActions must be used within a <ToastProvider>')
   }
   return ctx
+}
+
+export function useToastState(): readonly ToastEntry[] {
+  const state = useContext(ToastStateContext)
+  if (state === null) {
+    throw new Error('useToastState must be used within a <ToastProvider>')
+  }
+  return state
+}
+
+export function useToastQueue(): ToastQueueContextValue {
+  const actions = useContext(ToastActionsContext)
+  const toasts = useContext(ToastStateContext)
+  if (!actions || toasts === null) {
+    throw new Error('useToastQueue must be used within a <ToastProvider>')
+  }
+  return useMemo(() => ({ ...actions, toasts }), [actions, toasts])
 }
 
 interface ToastItemProps {
@@ -174,7 +274,6 @@ function ToastItem({ entry, onDismiss, dismissLabel }: ToastItemProps) {
   return (
     <div
       role={isError ? 'alert' : 'status'}
-      aria-live={isError ? 'assertive' : 'polite'}
       aria-atomic="true"
       data-toast-kind={entry.kind}
       onMouseEnter={() => setPaused(true)}
@@ -235,20 +334,20 @@ export interface AppToasterProps {
 }
 
 /**
- * Stacked multi-toast host with persistent `aria-live` container, `role="alert"` for errors,
- * pause-on-hover/focus auto-dismiss, action buttons, and mobile safe-area clearance.
+ * Stacked multi-toast host without nested `aria-live` regions (`role="alert"` for errors,
+ * `role="status"` for informational toasts), pause-on-hover/focus auto-dismiss, action buttons,
+ * and mobile safe-area clearance.
  */
 export function AppToaster({ maxVisible = 4, className, 'data-testid': testId }: AppToasterProps) {
   const { messages } = useWorkbenchUi()
-  const ctx = useContext(ToastQueueContext)
-  const visible = ctx ? ctx.toasts.slice(-Math.max(1, maxVisible)) : []
+  const toasts = useContext(ToastStateContext)
+  const actions = useContext(ToastActionsContext)
+  const visible = toasts ? toasts.slice(-Math.max(1, maxVisible)) : []
 
   return (
     <div
       role="region"
       aria-label={messages.toast.regionLabel}
-      aria-live="polite"
-      aria-relevant="additions text"
       data-testid={testId ?? 'app-toaster'}
       className={cn(
         'pointer-events-none fixed bottom-[calc(var(--app-mobile-nav-h)+env(safe-area-inset-bottom)+0.75rem)] md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 sm:w-[22rem] z-[var(--app-z-toast)] flex flex-col gap-2',
@@ -256,7 +355,7 @@ export function AppToaster({ maxVisible = 4, className, 'data-testid': testId }:
       )}
     >
       {visible.map((entry) => (
-        <ToastItem key={entry.id} entry={entry} onDismiss={ctx!.dismiss} dismissLabel={messages.toast.dismiss} />
+        <ToastItem key={entry.id} entry={entry} onDismiss={actions!.dismiss} dismissLabel={messages.toast.dismiss} />
       ))}
     </div>
   )

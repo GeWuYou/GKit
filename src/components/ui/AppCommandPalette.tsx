@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { Search } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
+import { useOptionalShortcutRuntime } from '../../platform/shortcuts/react.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppScrollArea } from './AppScrollArea.js'
 import { Input } from './Controls.js'
@@ -31,19 +32,50 @@ export interface AppCommandPaletteProps {
 
 /**
  * Registers the global `Cmd/Ctrl + K` shortcut to open a command palette.
+ * Integrates with `<ShortcutProvider>` when mounted and falls back cleanly to a `window` listener standalone.
  */
 export function useCommandPaletteShortcut(onOpen: () => void, enabled = true): void {
+  const runtime = useOptionalShortcutRuntime()
+  const { messages } = useWorkbenchUi()
+  const onOpenRef = useRef(onOpen)
+  onOpenRef.current = onOpen
+  const enabledRef = useRef(enabled)
+  enabledRef.current = enabled
+  const label = messages.commandPalette.title
+
   useEffect(() => {
     if (!enabled) return
+    if (runtime) {
+      return runtime.register(
+        { id: 'gkit-command-palette-shortcut', kind: 'global', active: () => enabledRef.current },
+        [
+          {
+            id: 'command-palette.open',
+            label,
+            canExecute: () => enabledRef.current,
+            execute: () => onOpenRef.current(),
+          },
+        ],
+        [
+          {
+            command: 'command-palette.open',
+            keys: ['Mod+K'],
+            category: 'navigation',
+            allowInput: true,
+          },
+        ],
+      )
+    }
+
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        onOpen()
+        onOpenRef.current()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onOpen, enabled])
+  }, [runtime, enabled, label])
 }
 
 function normalizeKeywords(keywords?: string | readonly string[]): string {

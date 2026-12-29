@@ -24,3 +24,11 @@ export {
   type ScopedLiveRefreshOptions,
   type ScopedLiveRefreshResult,
 } from './liveRefresh.js'
+export {
+  useAdaptivePollInterval,
+  useEventStreamInvalidation,
+  type AdaptivePollStatus,
+  type UseAdaptivePollIntervalOptions,
+  type UseEventStreamInvalidationOptions,
+  type UseEventStreamInvalidationResult,
+} from './hooks.js'

@@ -14,6 +14,7 @@ export {
   type ConfirmDialogProviderProps,
   type ConfirmFn,
   type ConfirmOptions,
+  type ConfirmReasonField,
 } from './ConfirmDialog.js'
 
 export const Dialog = DialogPrimitive.Root

@@ -12,6 +12,7 @@ import {
 
 export type I18nRuleId =
   | 'i18n-key-parity'
+  | 'i18n-placeholder-parity'
   | 'i18n-value-locale-parity'
   | 'i18n-snapshot-parity'
   | 'no-inline-locale-map'
@@ -36,6 +37,8 @@ export interface I18nGovernanceOptions extends ScopedCheckOptions {
   localeFiles?: readonly LocaleCatalogSpec[]
   /** Fail if configured/default locale files do not exist. Defaults to `false`. */
   requireLocaleFiles?: boolean
+  /** Check `{param}` placeholder parity across locale catalogs. Defaults to `true`. */
+  checkPlaceholderParity?: boolean
   /** Check value-level locale hygiene (empty values, CJK leaks in `en*` catalogs). Defaults to `true`. */
   checkValueLocaleParity?: boolean
   /** Optional relative path to a JSON key snapshot file for snapshot parity verification. */
@@ -93,9 +96,9 @@ function flattenCatalog(
 
 function extractPlaceholders(str: string): string[] {
   const found = new Set<string>()
-  const re = /\{([A-Za-z0-9_]+)\}/g
+  const re = /\{\{?\s*([A-Za-z0-9_.-]+)\s*\}?\}/g
   let m: RegExpExecArray | null
-  while ((m = re.exec(str)) !== null) found.add(m[1])
+  while ((m = re.exec(str)) !== null) found.add(m[1]!)
   return [...found].sort()
 }
 
@@ -114,6 +117,7 @@ function compareCatalogPair(
   baseObj: Record<string, unknown>,
   targetSpec: LocaleCatalogSpec,
   targetObj: Record<string, unknown>,
+  checkPlaceholderParity: boolean,
   checkValueLocale: boolean,
   violations: I18nViolation[],
 ): void {
@@ -154,14 +158,16 @@ function compareCatalogPair(
     }
 
     if (typeof vBase === 'string' && typeof vTarget === 'string') {
-      const phBase = extractPlaceholders(vBase)
-      const phTarget = extractPlaceholders(vTarget)
-      if (phBase.join(',') !== phTarget.join(',')) {
-        violations.push({
-          rule: 'i18n-key-parity',
-          file: label,
-          message: `Placeholder mismatch at "${key}": ${baseSpec.locale} has [${phBase.join(', ')}], ${targetSpec.locale} has [${phTarget.join(', ')}]`,
-        })
+      if (checkPlaceholderParity) {
+        const phBase = extractPlaceholders(vBase)
+        const phTarget = extractPlaceholders(vTarget)
+        if (phBase.join(',') !== phTarget.join(',')) {
+          violations.push({
+            rule: 'i18n-placeholder-parity',
+            file: label,
+            message: `Placeholder mismatch at "${key}": ${baseSpec.locale} has [${phBase.join(', ')}], ${targetSpec.locale} has [${phTarget.join(', ')}]`,
+          })
+        }
       }
 
       if (checkValueLocale) {
@@ -392,9 +398,18 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
 
   if (loaded.length >= 2) {
     const base = loaded[0]
+    const checkPlaceholderParity = options.checkPlaceholderParity ?? true
     const checkValueLocale = options.checkValueLocaleParity ?? true
     for (let i = 1; i < loaded.length; i += 1) {
-      compareCatalogPair(base.spec, base.obj, loaded[i].spec, loaded[i].obj, checkValueLocale, violations)
+      compareCatalogPair(
+        base.spec,
+        base.obj,
+        loaded[i].spec,
+        loaded[i].obj,
+        checkPlaceholderParity,
+        checkValueLocale,
+        violations,
+      )
     }
   }
 

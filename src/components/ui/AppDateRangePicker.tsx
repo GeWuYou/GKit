@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Calendar, ChevronLeft, ChevronRight, Globe, X } from 'lucide-react'
-import { browserTimezone, formatDateOnly, isValidTimezone } from '../../format/index.js'
+import { browserTimezone, formatDateOnly, formatWeekdayLabels, isValidTimezone } from '../../format/index.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { Badge } from './Badge.js'
@@ -32,6 +32,8 @@ export interface AppDateRangePickerProps {
   clearable?: boolean
   disabled?: boolean
   placeholder?: string
+  /** Optional 7-item weekday header labels (Sunday..Saturday). Defaults to locale-formatted `Intl.DateTimeFormat` labels. */
+  weekdayLabels?: readonly [string, string, string, string, string, string, string]
   /** Optional explicit IANA timezone shown in the badge/hint. Defaults to runtime `browserTimezone()`. */
   timeZone?: string
   /** Show a subtle timezone badge inside the calendar popover. Defaults to `false` unless `timeZone` is provided. */
@@ -41,7 +43,16 @@ export interface AppDateRangePickerProps {
 }
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
+
+function addMonths(iso: string, delta: number): string {
+  const parsed = parseIsoDate(iso)
+  if (!parsed) return iso
+  const targetFirst = new Date(Date.UTC(parsed.year, parsed.month + delta, 1))
+  const targetYear = targetFirst.getUTCFullYear()
+  const targetMonth = targetFirst.getUTCMonth()
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate()
+  return toIsoDate(targetYear, targetMonth, Math.min(parsed.day, lastDay))
+}
 
 function parseIsoDate(iso: string | null | undefined): { year: number; month: number; day: number } | null {
   if (!iso) return null
@@ -125,18 +136,23 @@ export function AppDateRangePicker({
   presets,
   clearable = true,
   disabled = false,
-  placeholder = 'Select date range',
+  placeholder,
+  weekdayLabels,
   timeZone,
   showTimezoneBadge,
   ariaLabel,
   className,
 }: AppDateRangePickerProps) {
   const { locale, messages } = useWorkbenchUi()
+  const resolvedPlaceholder = placeholder ?? messages.dateRange.placeholder
+  const resolvedWeekdays = useMemo(() => weekdayLabels ?? formatWeekdayLabels(locale, 'short'), [locale, weekdayLabels])
 
   const initialAnchor = parseIsoDate(value.start) ?? parseIsoDate(value.end) ?? parseIsoDate(todayIso())!
   const [open, setOpen] = useState(false)
-  const [viewYear, setViewYear] = useState(initialAnchor.year)
-  const [viewMonth, setViewMonth] = useState(initialAnchor.month)
+  const [view, setView] = useState<{ year: number; month: number }>(() => ({
+    year: initialAnchor.year,
+    month: initialAnchor.month,
+  }))
   const [hoveredIso, setHoveredIso] = useState<string | null>(null)
   const [focusedIso, setFocusedIso] = useState<string>(value.start ?? todayIso())
 
@@ -150,27 +166,23 @@ export function AppDateRangePicker({
   const shouldShowTzBadge = showTimezoneBadge ?? Boolean(timeZone)
 
   const monthRows = useMemo(
-    () => buildMonthGrid(viewYear, viewMonth, minDate, maxDate),
-    [viewYear, viewMonth, minDate, maxDate],
+    () => buildMonthGrid(view.year, view.month, minDate, maxDate),
+    [view.year, view.month, minDate, maxDate],
   )
 
-  const stepMonth = useCallback(
-    (delta: number) => {
-      setViewMonth((prevMonth) => {
-        const nextDate = new Date(Date.UTC(viewYear, prevMonth + delta, 1))
-        setViewYear(nextDate.getUTCFullYear())
-        return nextDate.getUTCMonth()
-      })
-    },
-    [viewYear],
-  )
+  const stepMonth = useCallback((delta: number) => {
+    setView((prev) => {
+      const nextDate = new Date(Date.UTC(prev.year, prev.month + delta, 1))
+      return { year: nextDate.getUTCFullYear(), month: nextDate.getUTCMonth() }
+    })
+    setFocusedIso((prev) => addMonths(prev, delta))
+  }, [])
 
   const focusDate = useCallback((iso: string) => {
     const parsed = parseIsoDate(iso)
     if (!parsed) return
     setFocusedIso(iso)
-    setViewYear(parsed.year)
-    setViewMonth(parsed.month)
+    setView({ year: parsed.year, month: parsed.month })
     queueMicrotask(() => {
       cellButtonRefs.current.get(iso)?.focus()
     })
@@ -207,10 +219,10 @@ export function AppDateRangePicker({
       focusDate(addDays(iso, 7))
     } else if (event.key === 'PageUp') {
       event.preventDefault()
-      stepMonth(-1)
+      focusDate(addMonths(iso, -1))
     } else if (event.key === 'PageDown') {
       event.preventDefault()
-      stepMonth(1)
+      focusDate(addMonths(iso, 1))
     } else if (event.key === 'Home') {
       event.preventDefault()
       const parsed = parseIsoDate(iso)
@@ -244,8 +256,8 @@ export function AppDateRangePicker({
     if (value.start) {
       return `${formatRangeDate(value.start)} – …`
     }
-    return placeholder
-  }, [formatRangeDate, placeholder, value.end, value.start])
+    return resolvedPlaceholder
+  }, [formatRangeDate, resolvedPlaceholder, value.end, value.start])
 
   const previewBounds = useMemo(() => {
     if (!value.start || value.end || !hoveredIso) return null
@@ -253,7 +265,7 @@ export function AppDateRangePicker({
   }, [hoveredIso, value.end, value.start])
 
   const hasValue = Boolean(value.start || value.end)
-  const monthHeaderLabel = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`
+  const monthHeaderLabel = `${view.year}-${String(view.month + 1).padStart(2, '0')}`
 
   return (
     <div className={cn('inline-flex items-center gap-1', className)}>
@@ -264,8 +276,7 @@ export function AppDateRangePicker({
           setOpen(next)
           if (next) {
             const anchor = parseIsoDate(value.start) ?? parseIsoDate(value.end) ?? parseIsoDate(todayIso())!
-            setViewYear(anchor.year)
-            setViewMonth(anchor.month)
+            setView({ year: anchor.year, month: anchor.month })
             setFocusedIso(value.start ?? todayIso())
           } else {
             setHoveredIso(null)
@@ -281,8 +292,8 @@ export function AppDateRangePicker({
             aria-label={
               ariaLabel
                 ? `${ariaLabel}: ${triggerText}`
-                : hasValue && placeholder
-                  ? `${placeholder}: ${triggerText}`
+                : hasValue && resolvedPlaceholder
+                  ? `${resolvedPlaceholder}: ${triggerText}`
                   : undefined
             }
             aria-expanded={open}
@@ -326,7 +337,7 @@ export function AppDateRangePicker({
                   type="button"
                   variant="ghost"
                   size="iconSm"
-                  aria-label={messages.pagination.prev}
+                  aria-label={messages.dateRange.prevMonth}
                   onClick={() => stepMonth(-1)}
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -338,7 +349,7 @@ export function AppDateRangePicker({
                   type="button"
                   variant="ghost"
                   size="iconSm"
-                  aria-label={messages.pagination.next}
+                  aria-label={messages.dateRange.nextMonth}
                   onClick={() => stepMonth(1)}
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -347,12 +358,8 @@ export function AppDateRangePicker({
 
               <div role="grid" aria-label={monthHeaderLabel} className="space-y-1">
                 <div role="row" className="grid grid-cols-7 gap-1 text-center">
-                  {WEEKDAY_LABELS.map((dayLabel) => (
-                    <span
-                      key={dayLabel}
-                      role="columnheader"
-                      className="text-[11px] font-medium text-[var(--app-fg-faint)]"
-                    >
+                  {resolvedWeekdays.map((dayLabel, idx) => (
+                    <span key={idx} role="columnheader" className="text-[11px] font-medium text-[var(--app-fg-faint)]">
                       {dayLabel}
                     </span>
                   ))}
