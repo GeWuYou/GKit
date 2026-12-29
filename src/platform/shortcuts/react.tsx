@@ -177,12 +177,36 @@ export function useShortcutBoundary(options: ShortcutBoundaryOptions = {}): void
   }, [runtime, id, blocking, active])
 }
 
+export type SubmitShortcutMode = 'mod+enter' | 'enter' | 'shift+enter'
+
 export interface SubmitShortcutOptions {
   onSubmit: () => void | Promise<unknown>
   enabled?: boolean
   ref?: RefObject<Element | null>
   id?: string
   label?: string
+  /** Preset submit chord mode. Defaults to `'mod+enter'`. */
+  submitMode?: SubmitShortcutMode
+  /** Explicit key chords overriding `submitMode`. */
+  keys?: readonly string[]
+}
+
+function resolveSubmitKeys(mode: SubmitShortcutMode, customKeys?: readonly string[]): readonly string[] {
+  if (customKeys && customKeys.length > 0) return customKeys
+  if (mode === 'enter') return ['Enter']
+  if (mode === 'shift+enter') return ['Shift+Enter']
+  return ['Mod+Enter']
+}
+
+function matchesStandaloneSubmitKey(event: KeyboardEvent, mode: SubmitShortcutMode): boolean {
+  if (event.key !== 'Enter') return false
+  if (mode === 'enter') {
+    return !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+  }
+  if (mode === 'shift+enter') {
+    return event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
+  }
+  return (event.metaKey || event.ctrlKey) && !event.altKey
 }
 
 export function useSubmitShortcut(options: SubmitShortcutOptions): void {
@@ -191,6 +215,8 @@ export function useSubmitShortcut(options: SubmitShortcutOptions): void {
   const id = options.id ?? `submit-shortcut-${generatedId}`
   const enabled = options.enabled ?? true
   const label = options.label ?? 'Submit'
+  const submitMode = options.submitMode ?? 'mod+enter'
+  const keysSignature = options.keys?.join('|') ?? ''
   const hasRef = options.ref !== undefined
 
   const latestRef = useRef(options)
@@ -202,8 +228,8 @@ export function useSubmitShortcut(options: SubmitShortcutOptions): void {
     if (!runtime) {
       if (typeof window === 'undefined') return
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.defaultPrevented || event.isComposing || event.key !== 'Enter') return
-        if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+        if (event.defaultPrevented || event.isComposing) return
+        if (!matchesStandaloneSubmitKey(event, submitMode)) return
         if (latestRef.current.enabled === false) return
         const root = latestRef.current.ref?.current
         if (hasRef && root) {
@@ -235,13 +261,13 @@ export function useSubmitShortcut(options: SubmitShortcutOptions): void {
 
     const binding: ShortcutBinding = {
       command: id,
-      keys: ['Mod+Enter'],
+      keys: resolveSubmitKeys(submitMode, latestRef.current.keys),
       category: 'action',
       allowInput: true,
     }
 
     return runtime.register(scope, [command], [binding])
-  }, [runtime, id, enabled, label, hasRef])
+  }, [runtime, id, enabled, label, hasRef, submitMode, keysSignature])
 }
 
 export interface EscapeCommandOptions {

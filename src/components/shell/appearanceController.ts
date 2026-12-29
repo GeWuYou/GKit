@@ -3,7 +3,9 @@ import type { WorkbenchUiLocale } from '../../provider/messages.js'
 import {
   applyAppearanceToElement,
   resolveThemePreference,
+  syncAppearanceFavicon,
   type DensityMode,
+  type FaviconHrefResolver,
   type ResolvedTheme,
   type SurfaceMode,
   type ThemePreference,
@@ -42,6 +44,10 @@ export interface AppearanceControllerOptions<TAccent extends string = AccentPres
   syncDom?: boolean
   /** Synchronize persisted appearance keys across browser tabs via `window` `storage` events. Defaults to `true`. */
   syncCrossTab?: boolean
+  /** Optional dynamic favicon resolver invoked whenever resolved theme or accent changes. */
+  faviconHref?: FaviconHrefResolver<TAccent>
+  /** DOM `id` for the synchronized favicon `<link>` element. Defaults to `'app-favicon'`. */
+  faviconLinkId?: string
   /** Optional observer invoked whenever the snapshot changes (local setters, system media, or cross-tab sync). */
   onChange?: (snapshot: AppearanceControllerSnapshot<TAccent>, previous: AppearanceControllerSnapshot<TAccent>) => void
 }
@@ -163,6 +169,15 @@ export function createAppearanceController<TAccent extends string = AccentPreset
       density: next.density,
     })
     el.lang = next.locale
+    if (options.faviconHref) {
+      const href = options.faviconHref(next.resolvedTheme, next.accent)
+      if (href) {
+        syncAppearanceFavicon(href, {
+          linkId: options.faviconLinkId,
+          doc: el.ownerDocument,
+        })
+      }
+    }
   }
 
   const update = (patch: Partial<AppearanceControllerSnapshot<TAccent>>) => {

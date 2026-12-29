@@ -174,7 +174,9 @@ export function matchesAnyPath(relPath: string, patterns: readonly string[]): bo
   })
 }
 
-const DANGLING_VARIANT_RE = /(?:^|\s)(?:sm|md|lg|xl|2xl):\s/
+const DANGLING_VARIANT_RE =
+  /(?:^|\s)(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|focus-within|active|disabled|visited|checked|first|last|odd|even|open|motion-safe|motion-reduce|print|rtl|ltr|placeholder|before|after|selection|file|marker|backdrop)|(?:group|peer)(?:-[a-z0-9-]+)?|(?:aria|data)-\[[^\]]+\]|(?:max|min)-(?:sm|md|lg|xl|2xl)):\s/
+const BADGE_TRUNCATE_RE = /(?:^|\s)(?:[a-z0-9[\]_-]+:)*truncate(?:\s|$)/
 
 function collectStaticStringsFromExpression(expr: ts.Expression | undefined): string[] {
   if (!expr) return []
@@ -229,14 +231,14 @@ export function inspectLayoutHygieneAst(
       const classStrings = getAttrStaticStrings(node.attributes, 'className')
 
       if (tag === 'Badge') {
-        const hasRawTruncate = classStrings.some((cls) => /(?:^|\s)truncate(?:\s|$)/.test(cls))
+        const hasRawTruncate = classStrings.some((cls) => BADGE_TRUNCATE_RE.test(cls))
         if (hasRawTruncate) {
           push({
             rule: 'no-badge-raw-truncate',
             file: normalized,
             line,
             message:
-              'Avoid raw "truncate" in <Badge className="..."> (ellipsis fails on inline-flex); use <Badge truncate /> instead',
+              'Avoid raw "truncate" (or variant-prefixed truncate) in <Badge className="..."> (ellipsis fails on inline-flex); use <Badge truncate /> instead',
           })
         }
       }
@@ -246,7 +248,8 @@ export function inspectLayoutHygieneAst(
           rule: 'no-dangling-tailwind-variant',
           file: normalized,
           line,
-          message: 'Dangling Tailwind responsive prefix (e.g. "sm: ") found in className; remove or complete it',
+          message:
+            'Dangling Tailwind variant prefix (e.g. "sm: ", "hover: ", "dark: ") found in className; remove or complete it',
         })
       }
     }

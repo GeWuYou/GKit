@@ -38,6 +38,8 @@ export interface DesignTokensGovernanceOptions extends ScopedCheckOptions {
   tokenAuthorityFiles?: readonly string[]
   /** Additional path patterns/prefixes exempt from raw color & token checks (e.g. canvas/swatch tools). */
   exemptPatterns?: readonly string[]
+  /** Per-rule file exemption lists allowing surgical exemptions without disabling other rules for a file. */
+  ruleExemptFiles?: Partial<Record<DesignTokensRuleId, readonly string[]>>
   /** Optional runtime contract assertions verifying required token/style snippets exist in declared files. */
   runtimeContracts?: readonly DesignTokenRuntimeContract[]
   /** Forbid raw Tailwind palette color utilities (e.g. `bg-slate-500`, `text-red-600`). Defaults to `true`. */
@@ -55,12 +57,21 @@ export interface DesignTokensGovernanceOptions extends ScopedCheckOptions {
 const DEFAULT_AUTHORITY_FILES = ['src/styles/tokens.css', 'src/index.css'] as const
 const DEFAULT_ALLOWED_Z_INDICES = [0, 1, -1] as const
 
-const RAW_HEX_RE = /(?<![A-Za-z0-9_/-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g
-const RAW_COLOR_FN_RE = /\b(?:rgba?|hsla?|oklch|oklab)\s*\(/gi
+const RAW_HEX_RE = /(?<![A-Za-z0-9_/-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g
+const RAW_COLOR_FN_RE = /\b(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb|color)\s*\(/gi
 const RAW_TW_COLOR_RE =
   /(?:^|[\s"'`:])(?:[a-z0-9-]+:)*(?:bg|text|border|ring|outline|fill|stroke|from|via|to|divide|decoration|accent|caret|shadow|placeholder)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200|300|400|500|600|700|800|900|950)|black|white)(?:\/[0-9]{1,3})?(?=$|[\s"'`])/g
 const BARE_100VH_RE = /\b100vh\b/gi
 const MAGIC_TW_Z_RE = /(?:^|[\s"'`:])(?:[a-z0-9-]+:)*z-\[\s*(-?\d+)\s*\](?=$|[\s"'`])/g
+
+function isRuleExemptForFile(
+  relPath: string,
+  rule: DesignTokensRuleId,
+  options: DesignTokensGovernanceOptions,
+): boolean {
+  const exempt = options.ruleExemptFiles?.[rule]
+  return Boolean(exempt && exempt.length > 0 && isExemptPath(relPath, exempt))
+}
 
 function scanStringValue(
   text: string,
@@ -72,29 +83,38 @@ function scanStringValue(
 ): void {
   const withoutUrls = text.replace(/url\(\s*['"]?#[^)]+\)/gi, '')
 
-  RAW_HEX_RE.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = RAW_HEX_RE.exec(withoutUrls)) !== null) {
-    violations.push({
-      rule: 'no-raw-hex',
-      file: relPath,
-      line,
-      message: `Raw hex color "${m[0]}" is forbidden outside token authority files; use semantic CSS tokens`,
-    })
+  if (!isRuleExemptForFile(relPath, 'no-raw-hex', options)) {
+    RAW_HEX_RE.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = RAW_HEX_RE.exec(withoutUrls)) !== null) {
+      violations.push({
+        rule: 'no-raw-hex',
+        file: relPath,
+        line,
+        message: `Raw hex color "${m[0]}" is forbidden outside token authority files; use semantic CSS tokens`,
+      })
+    }
   }
 
-  RAW_COLOR_FN_RE.lastIndex = 0
-  while ((m = RAW_COLOR_FN_RE.exec(withoutUrls)) !== null) {
-    violations.push({
-      rule: 'no-raw-color-fn',
-      file: relPath,
-      line,
-      message: `Raw CSS color function "${m[0].trim()}" is forbidden; use semantic CSS tokens or color-mix()`,
-    })
+  if (!isRuleExemptForFile(relPath, 'no-raw-color-fn', options)) {
+    RAW_COLOR_FN_RE.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = RAW_COLOR_FN_RE.exec(withoutUrls)) !== null) {
+      violations.push({
+        rule: 'no-raw-color-fn',
+        file: relPath,
+        line,
+        message: `Raw CSS color function "${m[0].trim()}" is forbidden; use semantic CSS tokens or color-mix()`,
+      })
+    }
   }
 
-  if (options.forbidTailwindPaletteColors ?? true) {
+  if (
+    (options.forbidTailwindPaletteColors ?? true) &&
+    !isRuleExemptForFile(relPath, 'no-raw-tailwind-color', options)
+  ) {
     RAW_TW_COLOR_RE.lastIndex = 0
+    let m: RegExpExecArray | null
     while ((m = RAW_TW_COLOR_RE.exec(text)) !== null) {
       const token = m[0].trim().replace(/^['"`]/, '')
       violations.push({
@@ -106,7 +126,7 @@ function scanStringValue(
     }
   }
 
-  if (options.forbidBare100vh ?? true) {
+  if ((options.forbidBare100vh ?? true) && !isRuleExemptForFile(relPath, 'no-bare-100vh', options)) {
     BARE_100VH_RE.lastIndex = 0
     if (BARE_100VH_RE.test(text)) {
       violations.push({
@@ -118,8 +138,9 @@ function scanStringValue(
     }
   }
 
-  if (options.forbidMagicZIndex ?? true) {
+  if ((options.forbidMagicZIndex ?? true) && !isRuleExemptForFile(relPath, 'no-magic-z-index', options)) {
     MAGIC_TW_Z_RE.lastIndex = 0
+    let m: RegExpExecArray | null
     while ((m = MAGIC_TW_Z_RE.exec(text)) !== null) {
       const num = Number(m[1])
       if (!allowedZ.has(num)) {
@@ -155,8 +176,12 @@ export function checkDesignTokensFile(
     for (const rule of rules) {
       for (const decl of rule.declarations) {
         scanStringValue(decl.value, normalized, decl.line, options, allowedZ, violations)
-        if ((options.forbidMagicZIndex ?? true) && decl.property === 'z-index') {
-          const numMatch = decl.value.trim().match(/^(-?\d+)$/)
+        if (
+          (options.forbidMagicZIndex ?? true) &&
+          !isRuleExemptForFile(normalized, 'no-magic-z-index', options) &&
+          decl.property === 'z-index'
+        ) {
+          const numMatch = decl.value.trim().match(/^(-?\d+)(?:\s*!important)?$/i)
           if (numMatch && !allowedZ.has(Number(numMatch[1]))) {
             violations.push({
               rule: 'no-magic-z-index',
@@ -197,6 +222,7 @@ export function checkDesignTokensFile(
 
     if (
       (options.forbidMagicZIndex ?? true) &&
+      !isRuleExemptForFile(normalized, 'no-magic-z-index', options) &&
       ts.isPropertyAssignment(node) &&
       ts.isIdentifier(node.name) &&
       node.name.text === 'zIndex' &&

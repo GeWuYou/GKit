@@ -11,12 +11,43 @@ export {
   UnsavedChangesProvider,
   useRegisterUnsavedChanges,
   useUnsavedChanges,
+  type RegisterUnsavedChangesOptions,
   type UnsavedChangesContextValue,
   type UnsavedChangesEntry,
   type UnsavedChangesGuard,
   type UnsavedChangesProviderProps,
 } from './unsavedChanges.js'
 export * from './shortcuts/index.js'
+export { BUSINESS_ID_SOURCE, extractRequestId, isBusinessId, newIdempotencyKey } from './identifiers.js'
+export {
+  ApiError,
+  NetworkError,
+  TimeoutError,
+  buildQuery,
+  createApiError,
+  parseResponseContext,
+  requestJson,
+  resolveApiErrorMessage,
+  type ApiErrorDetail,
+  type ApiErrorMessageCatalog,
+  type ApiErrorOptions,
+  type ApiFailureKind,
+  type ApiLocalizedMessage,
+  type ApiQueryParams,
+  type ApiQueryPrimitive,
+  type ApiRequestContext,
+  type ApiValidationIssue,
+  type RequestJsonOptions,
+  type ResolveApiErrorMessageOptions,
+} from './apiClient.js'
+export {
+  createLocaleRegistry,
+  useLocaleRegistry,
+  type LocaleRegistry,
+  type LocaleRegistryOptions,
+  type LocaleRegistrySnapshot,
+  type LocaleStorage,
+} from './localeRegistry.js'
 export {
   copyText,
   downloadBlob,

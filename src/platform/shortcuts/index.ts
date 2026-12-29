@@ -45,6 +45,7 @@ export {
   type EscapeCommandOptions,
   type ShortcutBoundaryOptions,
   type ShortcutProviderProps,
+  type SubmitShortcutMode,
   type SubmitShortcutOptions,
 } from './react.js'
 export { AppShortcutDialog, type AppShortcutDialogProps } from './AppShortcutDialog.js'

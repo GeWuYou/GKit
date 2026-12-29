@@ -1,9 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { auditThemeContrast, DEFAULT_CONTRAST_AUDIT_PAIRS, type ContrastAuditPair } from '../theme/contrast.js'
+import { DEFAULT_CONTRAST_AUDIT_PAIRS, type ContrastAuditPair } from '../theme/contrast.js'
 import { parseCssRules } from './cssTreeLoader.js'
-import { collectScopedFiles, isExemptPath, normalizeRelPath, type ScopedCheckOptions } from './shared.js'
+import { auditBucketsContrast } from './themeTokensAudit.js'
+import {
+  collectScopedFiles,
+  isExemptPath,
+  lineNumberAtOffset,
+  normalizeRelPath,
+  stripCssComments,
+  stripJsComments,
+  type ScopedCheckOptions,
+} from './shared.js'
 
 export type ThemeTokenRuleId =
   | 'missing-required-token'
@@ -24,10 +33,12 @@ export interface ThemeTokenGovernanceOptions extends ScopedCheckOptions {
   /** Consumer tokens file path relative to frontendRoot. Defaults to `'src/styles/tokens.css'`. */
   tokensPath?: string
   /**
-   * Include GKit's bundled `tokens.css` as base token definitions alongside consumer tokens.
+   * Include GKit's bundled `tokens.css` (and subpath token styles such as `media/styles.css`) as base token definitions.
    * Defaults to `true`.
    */
   includeGKitBaseTokens?: boolean
+  /** Additional CSS token authority files (relative to `frontendRoot`) whose custom properties count as defined. */
+  extraTokenFiles?: readonly string[]
   /** Override base required light & dark tokens. */
   requiredLightAndDarkTokens?: readonly string[]
   /** Extra tokens required in both light and dark modes in addition to the base set. */
@@ -121,25 +132,6 @@ function createBuckets(): ParsedTokenBuckets {
   }
 }
 
-function resolveTokenValues(rawMap: Readonly<Record<string, string>>): Record<string, string> {
-  const resolved: Record<string, string> = {}
-  const resolveOne = (key: string, depth: number): string | undefined => {
-    if (depth > 8) return undefined
-    const val = rawMap[key]
-    if (!val) return undefined
-    const varRef = val.match(/^var\(\s*(--[a-zA-Z0-9-]+)\s*\)$/)
-    if (varRef) {
-      return resolveOne(varRef[1], depth + 1) ?? val
-    }
-    return val
-  }
-  for (const key of Object.keys(rawMap)) {
-    const v = resolveOne(key, 0)
-    if (v !== undefined) resolved[key] = v
-  }
-  return resolved
-}
-
 function parseTokensIntoBuckets(
   cssText: string,
   fileLabel: string,
@@ -229,26 +221,20 @@ export function resolveGKitBaseTokensPath(): string | null {
   return null
 }
 
-function auditModeContrast(
-  modeLabel: string,
-  baseMode: 'light' | 'dark' | 'light-calibrated' | 'dark-calibrated',
-  tokens: Readonly<Record<string, string>>,
-  pairs: readonly ContrastAuditPair[],
-  fileLabel: string,
-  violations: ThemeTokenViolation[],
-  seenFailures: Set<string>,
-): void {
-  const report = auditThemeContrast(tokens, pairs)
-  for (const fail of report.failures) {
-    const sig = `${baseMode}|${fail.foregroundToken}|${fail.backgroundToken}|${fail.foreground}|${fail.background}`
-    if (seenFailures.has(sig)) continue
-    seenFailures.add(sig)
-    violations.push({
-      rule: 'contrast-aa-violation',
-      file: fileLabel,
-      message: `${modeLabel} mode contrast failure for "${fail.name}" (${fail.foregroundToken} ${fail.foreground} on ${fail.backgroundToken} ${fail.background}): ratio ${fail.ratio.toFixed(2)}:1 < required ${fail.minRatio}:1`,
-    })
+function resolveGKitSubpathTokenPaths(): string[] {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url))
+  const mediaCandidates = [
+    path.resolve(currentDir, '..', 'media', 'styles.css'),
+    path.resolve(currentDir, '..', '..', 'dist', 'media', 'styles.css'),
+  ]
+  const found: string[] = []
+  for (const candidate of mediaCandidates) {
+    if (fs.existsSync(candidate)) {
+      found.push(candidate)
+      break
+    }
   }
+  return found
 }
 
 export function checkThemeTokenGovernance(
@@ -273,6 +259,24 @@ export function checkThemeTokenGovernance(
         violations,
         nonAccentPrefixes,
       )
+      parsedAny = true
+    }
+    for (const subpathFile of resolveGKitSubpathTokenPaths()) {
+      parseTokensIntoBuckets(
+        fs.readFileSync(subpathFile, 'utf8'),
+        '@gewuyou/gkit-ui/media/styles.css',
+        buckets,
+        violations,
+        nonAccentPrefixes,
+      )
+    }
+  }
+
+  for (const extraRel of options.extraTokenFiles ?? []) {
+    const normalizedExtra = normalizeRelPath(extraRel)
+    const absExtra = path.join(frontendRoot, normalizedExtra)
+    if (fs.existsSync(absExtra)) {
+      parseTokensIntoBuckets(fs.readFileSync(absExtra, 'utf8'), normalizedExtra, buckets, violations, nonAccentPrefixes)
       parsedAny = true
     }
   }
@@ -332,129 +336,32 @@ export function checkThemeTokenGovernance(
   if (options.checkContrast ?? true) {
     const pairs = options.contrastPairs ?? DEFAULT_CONTRAST_AUDIT_PAIRS
     const contrastFile = hasConsumerTokens ? tokensRel : '@gewuyou/gkit-ui/tokens.css'
-    const seenFailures = new Set<string>()
-    const hasCalLight = Object.keys(buckets.calibratedLightValues).length > 0
-    const hasCalDark = Object.keys(buckets.calibratedDarkValues).length > 0
-
-    const resolvedLight = resolveTokenValues(buckets.lightValues)
-    const resolvedDark = resolveTokenValues({ ...buckets.lightValues, ...buckets.darkValues })
-    auditModeContrast('light', 'light', resolvedLight, pairs, contrastFile, violations, seenFailures)
-    auditModeContrast('dark', 'dark', resolvedDark, pairs, contrastFile, violations, seenFailures)
-
-    if (hasCalLight) {
-      const resolvedCalLight = resolveTokenValues({
-        ...buckets.lightValues,
-        ...buckets.calibratedLightValues,
-      })
-      auditModeContrast(
-        'light-calibrated',
-        'light-calibrated',
-        resolvedCalLight,
-        pairs,
-        contrastFile,
-        violations,
-        seenFailures,
-      )
-    }
-
-    if (hasCalDark) {
-      const resolvedCalDark = resolveTokenValues({
-        ...buckets.lightValues,
-        ...buckets.darkValues,
-        ...buckets.calibratedLightValues,
-        ...buckets.calibratedDarkValues,
-      })
-      auditModeContrast(
-        'dark-calibrated',
-        'dark-calibrated',
-        resolvedCalDark,
-        pairs,
-        contrastFile,
-        violations,
-        seenFailures,
-      )
-    }
-
-    const declaredAccents = [
-      ...new Set([...buckets.accentLightValues.keys(), ...buckets.accentDarkValues.keys()]),
-    ].sort()
-    for (const accent of declaredAccents) {
-      const accentLight = buckets.accentLightValues.get(accent)
-      const accentDark = buckets.accentDarkValues.get(accent)
-
-      if (accentLight) {
-        const lightAccentTokens = resolveTokenValues({ ...buckets.lightValues, ...accentLight })
-        auditModeContrast(`light/${accent}`, 'light', lightAccentTokens, pairs, contrastFile, violations, seenFailures)
-
-        if (hasCalLight) {
-          const calLightAccentTokens = resolveTokenValues({
-            ...buckets.lightValues,
-            ...accentLight,
-            ...buckets.calibratedLightValues,
-          })
-          auditModeContrast(
-            `light-calibrated/${accent}`,
-            'light-calibrated',
-            calLightAccentTokens,
-            pairs,
-            contrastFile,
-            violations,
-            seenFailures,
-          )
-        }
-      }
-
-      if (accentDark) {
-        const darkAccentTokens = resolveTokenValues({
-          ...buckets.lightValues,
-          ...buckets.darkValues,
-          ...accentDark,
-        })
-        auditModeContrast(`dark/${accent}`, 'dark', darkAccentTokens, pairs, contrastFile, violations, seenFailures)
-
-        if (hasCalDark) {
-          const calDarkAccentTokens = resolveTokenValues({
-            ...buckets.lightValues,
-            ...buckets.darkValues,
-            ...accentDark,
-            ...buckets.calibratedLightValues,
-            ...buckets.calibratedDarkValues,
-          })
-          auditModeContrast(
-            `dark-calibrated/${accent}`,
-            'dark-calibrated',
-            calDarkAccentTokens,
-            pairs,
-            contrastFile,
-            violations,
-            seenFailures,
-          )
-        }
-      }
-    }
+    auditBucketsContrast(buckets, pairs, contrastFile, violations)
   }
 
   const files = collectScopedFiles(frontendRoot, 'src', {
     extensions: ['.ts', '.tsx', '.css'],
     files: options.files,
   })
-  const refRe = /\bvar\(\s*(--app-[a-z0-9-]+)\b/g
-  const runtimeGetRe = /getPropertyValue\(\s*['"](--app-[a-z0-9-]+)['"]\s*\)/g
+  const refRe = /\bvar\(\s*(--(?:app|gkit)-[a-z0-9-]+)\b/g
+  const runtimeGetRe = /getPropertyValue\(\s*['"](--(?:app|gkit)-[a-z0-9-]+)['"]\s*\)/g
   const exemptFiles = options.exemptFiles ?? []
 
   for (const abs of files) {
     const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     if (isExemptPath(rel, exemptFiles)) continue
-    const content = fs.readFileSync(abs, 'utf8')
+    const raw = fs.readFileSync(abs, 'utf8')
+    const stripped = rel.endsWith('.css') ? stripCssComments(raw) : stripJsComments(raw)
     for (const re of [refRe, runtimeGetRe]) {
       re.lastIndex = 0
       let m: RegExpExecArray | null
-      while ((m = re.exec(content)) !== null) {
+      while ((m = re.exec(stripped)) !== null) {
         const varName = m[1]
         if (!buckets.allDefinedVars.has(varName)) {
           violations.push({
             rule: 'undefined-token-reference',
             file: rel,
+            line: lineNumberAtOffset(stripped, m.index),
             message: `Referenced CSS token "${varName}" is not defined in tokens.css`,
           })
         }

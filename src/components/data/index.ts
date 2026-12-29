@@ -99,6 +99,8 @@ export { AppAdaptiveFilterToolbar } from './AppAdaptiveFilterToolbar.js'
 export { AppHistoryList, type AppHistoryListProps } from './AppHistoryList.js'
 export { CardGalleryGrid, type CardGalleryGridProps } from './CardGalleryGrid.js'
 export {
+  downloadBlob,
+  downloadText,
   escapeCsvCell,
   exportRowsAsCsv,
   exportRowsAsJson,
@@ -108,3 +110,13 @@ export {
   type JsonExportOptions,
 } from './export.js'
 export { AppTableExportMenu, type AppTableExportMenuProps, type TableExportFormat } from './AppTableExportMenu.js'
+export {
+  buildSavedViewSlug,
+  loadSavedViews,
+  persistSavedViews,
+  useSavedViews,
+  type SavedViewRecord,
+  type UseSavedViewsOptions,
+  type UseSavedViewsResult,
+} from './useSavedViews.js'
+export { AppSavedViewsBar, type AppSavedViewsBarProps, type BuiltInSavedView } from './AppSavedViewsBar.js'

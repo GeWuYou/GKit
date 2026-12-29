@@ -106,3 +106,23 @@ export function useResponsiveSheetPlacement(): 'bottom' | 'right' {
   const isWide = useMediaQuery('(min-width: 768px)', true)
   return isWide ? 'right' : 'bottom'
 }
+
+export interface ResponsiveDrawerPlacementOptions {
+  /** Drawer side used when viewport meets or exceeds `breakpointPx`. Defaults to `'right'`. */
+  desktopSide?: 'left' | 'right'
+  /** Viewport width breakpoint in pixels below which the drawer switches to `'bottom'`. Defaults to `768`. */
+  breakpointPx?: number
+}
+
+/**
+ * Returns `'bottom'` on narrow viewports (`< breakpointPx`, default `768px`) and `desktopSide`
+ * (`'left' | 'right'`, default `'right'`) on wider viewports.
+ */
+export function useResponsiveDrawerPlacement(
+  options: ResponsiveDrawerPlacementOptions = {},
+): 'left' | 'right' | 'bottom' {
+  const desktopSide = options.desktopSide ?? 'right'
+  const breakpointPx = Math.max(1, options.breakpointPx ?? 768)
+  const isWide = useMediaQuery(`(min-width: ${breakpointPx}px)`, true)
+  return isWide ? desktopSide : 'bottom'
+}

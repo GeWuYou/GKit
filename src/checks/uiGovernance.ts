@@ -9,7 +9,13 @@ import {
   getStaticStringLiteral,
   lineOfNode,
 } from './astUtils.js'
-import { collectScopedFiles, isTestOrGeneratedFile, normalizeRelPath, type ScopedCheckOptions } from './shared.js'
+import {
+  collectScopedFiles,
+  isTestOrGeneratedFile,
+  normalizeRelPath,
+  stripJsComments,
+  type ScopedCheckOptions,
+} from './shared.js'
 import {
   checkI18nParity,
   findSingleArgFormatRelativeTimeCalls,
@@ -65,13 +71,19 @@ function getNativeDialogCallName(node: ts.CallExpression): string | null {
   if (ts.isIdentifier(node.expression) && NATIVE_DIALOG_FNS.has(node.expression.text)) {
     return node.expression.text
   }
-  if (
-    ts.isPropertyAccessExpression(node.expression) &&
-    ts.isIdentifier(node.expression.expression) &&
-    (node.expression.expression.text === 'window' || node.expression.expression.text === 'globalThis') &&
-    NATIVE_DIALOG_FNS.has(node.expression.name.text)
-  ) {
-    return node.expression.name.text
+  if (ts.isPropertyAccessExpression(node.expression)) {
+    if (node.expression.name.text === 'showModal') {
+      return 'showModal'
+    }
+    if (
+      ts.isIdentifier(node.expression.expression) &&
+      (node.expression.expression.text === 'window' ||
+        node.expression.expression.text === 'globalThis' ||
+        node.expression.expression.text === 'self') &&
+      NATIVE_DIALOG_FNS.has(node.expression.name.text)
+    ) {
+      return node.expression.name.text
+    }
   }
   return null
 }
@@ -247,29 +259,31 @@ export function checkSourceFile(
     })
   }
 
+  const stripped = stripJsComments(content)
+
   if (!matchesAnyPath(normalized, allowedDateTime)) {
     const bareLocaleRe = /\.(toLocaleString|toLocaleDateString|toLocaleTimeString)\s*\(/g
     let m: RegExpExecArray | null
-    while ((m = bareLocaleRe.exec(content)) !== null) {
+    while ((m = bareLocaleRe.exec(stripped)) !== null) {
       push({
         rule: 'datetime-locale-helper',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: `Forbidden bare .${m[1]}() call; use centralized locale formatting helpers`,
       })
     }
 
     const intlDtRe = /\bnew\s+Intl\.DateTimeFormat\s*\(/g
-    while ((m = intlDtRe.exec(content)) !== null) {
+    while ((m = intlDtRe.exec(stripped)) !== null) {
       push({
         rule: 'datetime-locale-helper',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: 'Forbidden direct new Intl.DateTimeFormat(); use centralized formatting helpers',
       })
     }
 
-    for (const line of findSingleArgFormatRelativeTimeCalls(content)) {
+    for (const line of findSingleArgFormatRelativeTimeCalls(stripped)) {
       push({
         rule: 'datetime-locale-helper',
         file: normalized,
@@ -282,11 +296,11 @@ export function checkSourceFile(
   {
     const logoRe = /\/logo\.png\b/g
     let m: RegExpExecArray | null
-    while ((m = logoRe.exec(content)) !== null) {
+    while ((m = logoRe.exec(stripped)) !== null) {
       push({
         rule: 'no-static-logo-img',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: 'Forbidden static /logo.png image reference; use a vector brand component instead',
       })
     }
@@ -295,26 +309,26 @@ export function checkSourceFile(
   if (normalized.startsWith('src/components/') || inModules) {
     const a11yRe = /\b(aria-label|title)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
     let m: RegExpExecArray | null
-    while ((m = a11yRe.exec(content)) !== null) {
+    while ((m = a11yRe.exec(stripped)) !== null) {
       const literal = m[2] ?? m[3] ?? ''
       if (/[A-Za-z]/.test(literal)) {
         push({
           rule: 'no-hardcoded-a11y-or-toast',
           file: normalized,
-          line: lineNumberAt(content, m.index),
+          line: lineNumberAt(stripped, m.index),
           message: `Hardcoded ASCII literal in ${m[1]}="${literal}"; localize via locale messages`,
         })
       }
     }
 
     const toastRe = /\bshowToast\s*\(\s*(?:'[^']*'|"[^"]*"|[^,]+)\s*,\s*(?:'([^']*)'|"([^"]*)")/g
-    while ((m = toastRe.exec(content)) !== null) {
+    while ((m = toastRe.exec(stripped)) !== null) {
       const literal = m[1] ?? m[2] ?? ''
       if (/[A-Za-z]/.test(literal)) {
         push({
           rule: 'no-hardcoded-a11y-or-toast',
           file: normalized,
-          line: lineNumberAt(content, m.index),
+          line: lineNumberAt(stripped, m.index),
           message: `Hardcoded ASCII literal in showToast(..., "${literal}"); localize via locale messages`,
         })
       }
@@ -324,30 +338,30 @@ export function checkSourceFile(
   if (!matchesAnyPath(normalized, allowedPagination) && !normalized.startsWith('src/locales/')) {
     const adHocPagRe = /\b(prevPage|nextPage)\b/g
     let m: RegExpExecArray | null
-    while ((m = adHocPagRe.exec(content)) !== null) {
+    while ((m = adHocPagRe.exec(stripped)) !== null) {
       push({
         rule: 'shared-pagination-only',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: `Ad-hoc pagination reference "${m[1]}" forbidden; use <AppPagination />`,
       })
     }
   }
 
   if (inModules && !exemptColorDirs.some((dir) => normalized.startsWith(dir))) {
-    const hexRe = /(?<![A-Za-z0-9_])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g
+    const hexRe = /(?<![A-Za-z0-9_])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g
     let m: RegExpExecArray | null
-    while ((m = hexRe.exec(content)) !== null) {
+    while ((m = hexRe.exec(stripped)) !== null) {
       push({
         rule: 'no-raw-hex-in-modules',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: `Raw hex color "${m[0]}" forbidden in modules; use CSS design tokens`,
       })
     }
   }
 
-  if (normalized === uiStorePath && !/documentElement\.lang\s*=/.test(content)) {
+  if (normalized === uiStorePath && !/documentElement\.lang\s*=/.test(stripped)) {
     push({
       rule: 'document-lang-sync',
       file: normalized,
@@ -358,11 +372,11 @@ export function checkSourceFile(
   if (inModules) {
     const fetchRe = /\b(?:window\.)?fetch\s*\(/g
     let m: RegExpExecArray | null
-    while ((m = fetchRe.exec(content)) !== null) {
+    while ((m = fetchRe.exec(stripped)) !== null) {
       push({
         rule: 'no-direct-fetch-in-modules',
         file: normalized,
-        line: lineNumberAt(content, m.index),
+        line: lineNumberAt(stripped, m.index),
         message: 'Direct fetch() forbidden in modules; route network requests through a shared API client',
       })
     }

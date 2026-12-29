@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
+import { useAsyncSuggestions, type AsyncSuggestionsFetcher } from '../../hooks/useAsyncSuggestions.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppScrollArea } from './AppScrollArea.js'
@@ -23,7 +24,12 @@ export interface AppComboboxProps {
    * internal async options with automatic debouncing and stale-response cancellation.
    */
   onSearch?: (query: string) => Promise<readonly ComboboxOption[]> | void
-  /** Debounce delay in ms for `onSearch`. Defaults to `200`. */
+  /**
+   * Optional abortable paginated async search callback powered by `useAsyncSuggestions`.
+   * Supports `{ query, page, signal }` and renders a "Show more" action when `hasMore` is true.
+   */
+  onSearchPage?: AsyncSuggestionsFetcher<ComboboxOption>
+  /** Debounce delay in ms for `onSearch` / `onSearchPage`. Defaults to `200`. */
   searchDebounceMs?: number
   loading?: boolean
   clearable?: boolean
@@ -56,6 +62,7 @@ export function AppCombobox({
   onValueChange,
   options = [],
   onSearch,
+  onSearchPage,
   searchDebounceMs = 200,
   loading = false,
   clearable = true,
@@ -82,7 +89,16 @@ export function AppCombobox({
   const onSearchRef = useRef(onSearch)
   onSearchRef.current = onSearch
 
-  const effectiveOptions = asyncOptions ?? options
+  const noopPageFetcher = useCallback<AsyncSuggestionsFetcher<ComboboxOption>>(async () => [], [])
+  const pagedSuggestions = useAsyncSuggestions<ComboboxOption>({
+    fetchPage: onSearchPage ?? noopPageFetcher,
+    query,
+    enabled: Boolean(onSearchPage) && open && !disabled,
+    debounceMs: searchDebounceMs,
+    dedupeKey: (opt) => opt.value,
+  })
+
+  const effectiveOptions = onSearchPage ? pagedSuggestions.items : (asyncOptions ?? options)
 
   const selectedOption = useMemo(
     () => effectiveOptions.find((opt) => opt.value === value) ?? options.find((opt) => opt.value === value) ?? null,
@@ -91,14 +107,15 @@ export function AppCombobox({
 
   const filteredOptions = useMemo(() => {
     const normalized = query.trim().toLowerCase()
-    const base = onSearch ? effectiveOptions : effectiveOptions.filter((opt) => matchesQuery(opt, normalized))
+    const base =
+      onSearch || onSearchPage ? effectiveOptions : effectiveOptions.filter((opt) => matchesQuery(opt, normalized))
     if (!allowCustomValue) return base
     const trimmed = query.trim()
     if (!trimmed) return base
     const hasExact = base.some((opt) => opt.value === trimmed || opt.label.toLowerCase() === normalized)
     if (hasExact) return base
     return [...base, { value: trimmed, label: `${messages.tagInput.add} "${trimmed}"` }]
-  }, [allowCustomValue, effectiveOptions, messages.tagInput.add, onSearch, query])
+  }, [allowCustomValue, effectiveOptions, messages.tagInput.add, onSearch, onSearchPage, query])
 
   const enabledIndices = useMemo(
     () => filteredOptions.map((opt, idx) => (opt.disabled ? -1 : idx)).filter((idx) => idx >= 0),
@@ -241,7 +258,7 @@ export function AppCombobox({
     }
   }
 
-  const isLoading = loading || asyncLoading
+  const isLoading = loading || asyncLoading || pagedSuggestions.loading
   const displayValue = open ? query : (selectedOption?.label ?? value)
   const activeOption = highlightedIndex >= 0 ? filteredOptions[highlightedIndex] : undefined
   const activeOptionId = open && activeOption ? `${baseId}-opt-${highlightedIndex}` : undefined
@@ -405,6 +422,19 @@ export function AppCombobox({
                     </button>
                   )
                 })
+              )}
+              {onSearchPage && pagedSuggestions.hasMore && !pagedSuggestions.loading && (
+                <button
+                  type="button"
+                  data-action-layout="block"
+                  disabled={pagedSuggestions.loadingMore}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pagedSuggestions.loadMore()}
+                  className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-muted)]/60 px-2.5 py-1.5 text-xs font-medium text-[var(--app-primary-text)] hover:bg-[var(--app-surface-hover)] cursor-pointer disabled:opacity-60"
+                >
+                  {pagedSuggestions.loadingMore && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+                  <span>{pagedSuggestions.loadingMore ? messages.common.loading : messages.expandable.showMore}</span>
+                </button>
               )}
             </div>
           </AppScrollArea>

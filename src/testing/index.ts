@@ -11,7 +11,15 @@ export {
   type SkeletonGeometryAuditOptions,
   type SkeletonGeometryAuditResult,
 } from './geometry.js'
-export { RealApiFaults, type AttachedFaultMonitor, type RealApiFaultsOptions } from './faults.js'
+export {
+  RealApiFaults,
+  holdApiRequests,
+  type AttachedFaultMonitor,
+  type HeldApiRequest,
+  type HeldApiRequestsHandle,
+  type HoldApiRequestsOptions,
+  type RealApiFaultsOptions,
+} from './faults.js'
 export {
   BrowserEvidenceReporter,
   type BrowserEvidenceEntry,
@@ -19,3 +27,13 @@ export {
   type CaptureScreenshotOptions,
   type EvidenceTestInfo,
 } from './evidence.js'
+export {
+  AcceptanceEvidenceReporter,
+  summarizeAcceptanceResults,
+  type AcceptanceAttemptRecord,
+  type AcceptanceEvidenceReport,
+  type AcceptanceEvidenceReporterOptions,
+  type AcceptanceReportCounts,
+  type AcceptanceTestLike,
+  type AcceptanceTestRecord,
+} from './acceptanceReporter.js'

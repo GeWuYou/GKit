@@ -33,14 +33,24 @@ export interface AppConnectionStatusBadgeProps {
   tooltip: string
   reconnectAriaLabel?: string
   onReconnect?: () => void
+  /** Indicates live updates are paused (e.g. user paused stream or buffered incoming events). */
+  paused?: boolean
+  /** Number of buffered/pending updates accumulated while paused. */
+  bufferedCount?: number
+  /** Optional label displayed while `paused` is true (defaults to `label`). */
+  pausedLabel?: string
+  /** Optional callback triggered when clicking the badge while `paused` is true. */
+  onResume?: () => void
+  /** Optional accessible suffix when clicking to resume from paused state. */
+  resumeAriaLabel?: string
   testId?: string
   className?: string
 }
 
 /**
  * Controlled realtime/SSE connection status pill with animated indicator dot,
- * tooltip explanation, direct `RealtimeConnectionStatus` support,
- * and optional click-to-reconnect button when degraded.
+ * tooltip explanation, direct `RealtimeConnectionStatus` support, paused/buffered state,
+ * and optional click-to-reconnect or click-to-resume button.
  */
 export function AppConnectionStatusBadge({
   status,
@@ -48,30 +58,47 @@ export function AppConnectionStatusBadge({
   tooltip,
   reconnectAriaLabel,
   onReconnect,
+  paused = false,
+  bufferedCount,
+  pausedLabel,
+  onResume,
+  resumeAriaLabel,
   testId = 'realtime-status-badge',
   className,
 }: AppConnectionStatusBadgeProps) {
   const badgeStatus = mapRealtimeStatusToBadge(status)
   const isConnected = badgeStatus === 'connected'
   const isReconnecting = badgeStatus === 'reconnecting' || badgeStatus === 'connecting'
+  const displayLabel = paused ? (pausedLabel ?? label) : label
+  const showBufferedCount = paused && typeof bufferedCount === 'number' && bufferedCount > 0
 
-  const toneClass = isConnected
-    ? 'bg-[var(--app-success-soft)] text-[var(--app-success)] border-[var(--app-success-border)]'
-    : isReconnecting
-      ? 'bg-[var(--app-warning-soft)] text-[var(--app-warning)] border-[var(--app-warning-border)]'
-      : badgeStatus === 'polling'
-        ? 'bg-[var(--app-surface-muted)] text-[var(--app-fg-muted)] border-[var(--app-border)]'
-        : 'bg-[var(--app-danger-soft)] text-[var(--app-danger)] border-[var(--app-danger-border)]'
+  const toneClass = paused
+    ? 'bg-[var(--app-warning-soft)] text-[var(--app-warning)] border-[var(--app-warning-border)]'
+    : isConnected
+      ? 'bg-[var(--app-success-soft)] text-[var(--app-success)] border-[var(--app-success-border)]'
+      : isReconnecting
+        ? 'bg-[var(--app-warning-soft)] text-[var(--app-warning)] border-[var(--app-warning-border)]'
+        : badgeStatus === 'polling'
+          ? 'bg-[var(--app-surface-muted)] text-[var(--app-fg-muted)] border-[var(--app-border)]'
+          : 'bg-[var(--app-danger-soft)] text-[var(--app-danger)] border-[var(--app-danger-border)]'
 
   const content = (
     <>
       <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-        {(isConnected || isReconnecting) && (
+        {!paused && (isConnected || isReconnecting) && (
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-65" />
         )}
         <span className="relative inline-flex h-2 w-2 rounded-full bg-current" />
       </span>
-      <span className="hidden sm:inline">{label}</span>
+      <span className="hidden sm:inline">{displayLabel}</span>
+      {showBufferedCount && (
+        <span
+          data-slot="buffered-count"
+          className="rounded-full bg-current/15 px-1.5 py-0 font-mono text-[11px] font-semibold tabular-nums"
+        >
+          +{bufferedCount}
+        </span>
+      )}
     </>
   )
 
@@ -81,15 +108,20 @@ export function AppConnectionStatusBadge({
     className,
   )
 
+  const interactiveAction = paused ? onResume : !isConnected ? onReconnect : undefined
+  const interactiveAriaSuffix = paused ? resumeAriaLabel : reconnectAriaLabel
+  const baseAriaLabel = showBufferedCount ? `${displayLabel} (+${bufferedCount})` : displayLabel
+
   return (
     <Tooltip content={tooltip} side="bottom">
-      {isConnected || !onReconnect ? (
+      {!interactiveAction ? (
         <span
           role="status"
           data-testid={testId}
           data-status={status}
           data-badge-status={badgeStatus}
-          aria-label={label}
+          data-paused={paused ? 'true' : undefined}
+          aria-label={baseAriaLabel}
           className={pillClass}
         >
           {content}
@@ -100,8 +132,9 @@ export function AppConnectionStatusBadge({
           data-testid={testId}
           data-status={status}
           data-badge-status={badgeStatus}
-          aria-label={reconnectAriaLabel ? `${label} — ${reconnectAriaLabel}` : label}
-          onClick={onReconnect}
+          data-paused={paused ? 'true' : undefined}
+          aria-label={interactiveAriaSuffix ? `${baseAriaLabel} — ${interactiveAriaSuffix}` : baseAriaLabel}
+          onClick={interactiveAction}
           className={cn(
             pillClass,
             'cursor-pointer hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',

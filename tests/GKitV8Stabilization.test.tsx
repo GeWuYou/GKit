@@ -454,8 +454,8 @@ describe('Group 2: WCAG AA / 1.4.11 contrast, token scoping & calibrated audit',
 
     const tokensCss = fs.readFileSync(path.join(repoRoot, 'src/styles/tokens.css'), 'utf8')
     const stylesCss = fs.readFileSync(path.join(repoRoot, 'src/styles/styles.css'), 'utf8')
-    expect(tokensCss).toContain('(v0.9.3)')
-    expect(stylesCss).toContain('(v0.9.3)')
+    expect(tokensCss).toContain('(v0.10.0)')
+    expect(stylesCss).toContain('(v0.10.0)')
     expect(stylesCss).toContain('@media (prefers-contrast: more)')
     expect(stylesCss).toContain("[role='switch']")
     expect(stylesCss).toContain("[role='checkbox']")

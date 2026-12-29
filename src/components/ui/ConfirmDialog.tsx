@@ -401,6 +401,11 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
   )
 }
 
+export function useOptionalConfirm(): ConfirmFn | null {
+  const ctx = useContext(ConfirmDialogContext)
+  return ctx ? ctx.confirm : null
+}
+
 export function useConfirm(): ConfirmFn {
   const ctx = useContext(ConfirmDialogContext)
   if (!ctx) {

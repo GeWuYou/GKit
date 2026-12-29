@@ -12,6 +12,8 @@ export interface WorkbenchManualChunksOptions {
   includeOptionalVendors?: boolean | readonly OptionalVendorKey[]
   /** Split `@gewuyou/gkit-ui` dist subpaths into dedicated chunks (`vendor-gkit-charts`, `vendor-gkit-media`, etc.). Defaults to `false`. */
   splitGKitSubpaths?: boolean
+  /** Split `@gewuyou/gkit-ui` UI primitives into `vendor-gkit-overlays`, `vendor-gkit-forms`, `vendor-gkit-release`, and `vendor-gkit-core` tiers. Defaults to `false`. */
+  splitGKitUiByTier?: boolean
   /** Split `@radix-ui/*` into `vendor-radix-overlays` and `vendor-radix-core` tiers. Defaults to `false`. */
   splitRadixByTier?: boolean
   fallbackChunk?: string | false
@@ -45,13 +47,86 @@ const GKIT_SUBPATH_CHUNKS: ReadonlyArray<readonly [string, string]> = [
   ['/dist/platform/', 'vendor-gkit-platform'],
   ['/dist/format/', 'vendor-gkit-format'],
   ['/dist/theme/', 'vendor-gkit-theme'],
+  ['/dist/overlays/', 'vendor-gkit-overlays'],
+  ['/dist/forms/', 'vendor-gkit-forms'],
+  ['/dist/release/', 'vendor-gkit-release'],
 ]
 
-function resolveGKitSubpathChunk(normalizedId: string): string {
-  for (const [fragment, chunkName] of GKIT_SUBPATH_CHUNKS) {
-    if (normalizedId.includes(fragment)) return chunkName
+const GKIT_OVERLAY_MODULES = new Set([
+  'Dialog',
+  'ConfirmDialog',
+  'DropdownMenu',
+  'AppActionMenu',
+  'AppContextMenu',
+  'AppHoverPopover',
+  'AppCommandPalette',
+  'AppNotificationDrawer',
+  'AppNotificationTrigger',
+  'ActivityQueueDrawer',
+  'AppActionTooltip',
+  'menuActions',
+  'useTouchLongPressContextMenu',
+])
+
+const GKIT_FORM_MODULES = new Set([
+  'AppSelect',
+  'AppCombobox',
+  'AppDateRangePicker',
+  'AppDateTimeRangePicker',
+  'AppTimeInput',
+  'AppTagInput',
+  'AppCheckbox',
+  'AppSlider',
+  'AppRadioGroup',
+  'AppKeyValueEditor',
+  'AppSchemaForm',
+  'AppDropzone',
+  'AppInlineEditInput',
+  'AppResizableTextarea',
+  'NumberScrubberInput',
+  'FormField',
+  'StickyFormSaveBar',
+  'SettingSwitchList',
+  'AppFormValidationFeedback',
+])
+
+const GKIT_RELEASE_MODULES = new Set([
+  'AppReleaseNotes',
+  'AppReleaseUpdateDialog',
+  'useReleaseUpdateController',
+  'useVersionArrivalPoll',
+])
+
+function extractModuleStem(normalizedId: string): string | undefined {
+  const filename = normalizedId.split('/').pop()
+  if (!filename) return undefined
+  return filename.replace(/\.(?:[cm]?js|tsx?)$/, '')
+}
+
+function resolveGKitTierChunk(normalizedId: string): string | undefined {
+  if (normalizedId.includes('/dist/overlays/')) return 'vendor-gkit-overlays'
+  if (normalizedId.includes('/dist/forms/')) return 'vendor-gkit-forms'
+  if (normalizedId.includes('/dist/release/')) return 'vendor-gkit-release'
+  const stem = extractModuleStem(normalizedId)
+  if (!stem) return undefined
+  if (GKIT_OVERLAY_MODULES.has(stem)) return 'vendor-gkit-overlays'
+  if (GKIT_FORM_MODULES.has(stem)) return 'vendor-gkit-forms'
+  if (GKIT_RELEASE_MODULES.has(stem)) return 'vendor-gkit-release'
+  return undefined
+}
+
+function resolveGKitChunk(normalizedId: string, splitSubpaths: boolean, splitUiByTier: boolean): string {
+  if (splitUiByTier) {
+    const tierChunk = resolveGKitTierChunk(normalizedId)
+    if (tierChunk) return tierChunk
   }
-  return 'vendor-gkit-core'
+  if (splitSubpaths) {
+    for (const [fragment, chunkName] of GKIT_SUBPATH_CHUNKS) {
+      if (normalizedId.includes(fragment)) return chunkName
+    }
+    return 'vendor-gkit-core'
+  }
+  return splitUiByTier ? 'vendor-gkit-core' : 'vendor-gkit'
 }
 
 function normalizeModuleId(id: string): string {
@@ -121,6 +196,7 @@ export function createWorkbenchManualChunks(
   const extraRules = normalizeExtraRules(options.extraChunks)
   const optionalVendors = resolveOptionalVendors(options.includeOptionalVendors)
   const splitGKitSubpaths = options.splitGKitSubpaths ?? false
+  const splitGKitUiByTier = options.splitGKitUiByTier ?? false
   const splitRadixByTier = options.splitRadixByTier ?? false
   const fallbackChunk = options.fallbackChunk
 
@@ -155,7 +231,7 @@ export function createWorkbenchManualChunks(
     }
 
     if (packageName === '@gewuyou/gkit-ui') {
-      return splitGKitSubpaths ? resolveGKitSubpathChunk(normalizedId) : 'vendor-gkit'
+      return resolveGKitChunk(normalizedId, splitGKitSubpaths, splitGKitUiByTier)
     }
 
     if (optionalVendors.has('tanstack') && packageName.startsWith('@tanstack/')) {

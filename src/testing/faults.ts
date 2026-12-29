@@ -233,3 +233,172 @@ export class RealApiFaults {
     }
   }
 }
+
+export interface HoldApiRequestsOptions {
+  /** Optional HTTP method filter (case-insensitive, e.g. `'GET'` or `'POST'`). */
+  readonly method?: string
+  /** Optional maximum number of requests to hold; subsequent requests pass through immediately. */
+  readonly times?: number
+}
+
+export interface HeldApiRequest {
+  readonly url: string
+  readonly method: string
+  readonly release: () => void
+  readonly abort: (errorCode?: string) => void
+}
+
+export interface HeldApiRequestsHandle {
+  /** Current number of requests paused at the gate. */
+  readonly pendingCount: number
+  /** Total number of matching requests intercepted so far. */
+  readonly totalIntercepted: number
+  /** Snapshot of currently held requests. */
+  readonly heldRequests: readonly HeldApiRequest[]
+  /** Resolves once at least `count` total requests have reached the gate. */
+  waitForCount: (count: number, timeoutMs?: number) => Promise<void>
+  /** Releases the oldest currently held request to continue to the network/backend. */
+  releaseNext: () => boolean
+  /** Releases all currently held requests to continue to the network/backend. */
+  releaseAll: () => void
+  /** Aborts all currently held requests. */
+  abortAll: (errorCode?: string) => void
+  /** Releases any pending requests and removes the Playwright route interceptor. */
+  dispose: () => Promise<void>
+}
+
+interface InternalHeldEntry {
+  readonly record: HeldApiRequest
+  readonly resolve: (action: { kind: 'continue' } | { kind: 'abort'; errorCode?: string }) => void
+}
+
+/**
+ * Playwright route gate that pauses matching API requests until tests explicitly release
+ * or abort them — ideal for deterministic testing of loading states, skeletons, race
+ * conditions, and abort-on-unmount flows without flaky timeouts.
+ */
+export async function holdApiRequests(
+  page: Page,
+  url: string | RegExp,
+  options: HoldApiRequestsOptions = {},
+): Promise<HeldApiRequestsHandle> {
+  const methodFilter = options.method?.toUpperCase()
+  const maxTimes = options.times
+  const held: InternalHeldEntry[] = []
+  const waiters: Array<{ target: number; resolve: () => void }> = []
+  let totalIntercepted = 0
+  let disposed = false
+
+  const notifyWaiters = () => {
+    for (let i = waiters.length - 1; i >= 0; i -= 1) {
+      if (totalIntercepted >= waiters[i]!.target) {
+        const [waiter] = waiters.splice(i, 1)
+        waiter!.resolve()
+      }
+    }
+  }
+
+  const handler = async (route: Route) => {
+    const req = route.request()
+    if (
+      disposed ||
+      (methodFilter && req.method().toUpperCase() !== methodFilter) ||
+      (maxTimes !== undefined && totalIntercepted >= maxTimes)
+    ) {
+      await route.fallback()
+      return
+    }
+
+    totalIntercepted += 1
+    let settled = false
+    let settleFn!: (action: { kind: 'continue' } | { kind: 'abort'; errorCode?: string }) => void
+    const gate = new Promise<{ kind: 'continue' } | { kind: 'abort'; errorCode?: string }>((resolve) => {
+      settleFn = resolve
+    })
+
+    const finish = (action: { kind: 'continue' } | { kind: 'abort'; errorCode?: string }) => {
+      if (settled) return
+      settled = true
+      const idx = held.findIndex((item) => item.resolve === settleFn)
+      if (idx >= 0) held.splice(idx, 1)
+      settleFn(action)
+    }
+
+    const record: HeldApiRequest = {
+      url: req.url(),
+      method: req.method(),
+      release: () => finish({ kind: 'continue' }),
+      abort: (errorCode?: string) => finish({ kind: 'abort', errorCode }),
+    }
+
+    held.push({ record, resolve: settleFn })
+    notifyWaiters()
+
+    const decision = await gate
+    if (decision.kind === 'abort') {
+      await route.abort(decision.errorCode)
+    } else {
+      await route.continue()
+    }
+  }
+
+  await page.route(url, handler)
+
+  return {
+    get pendingCount() {
+      return held.length
+    },
+    get totalIntercepted() {
+      return totalIntercepted
+    },
+    get heldRequests() {
+      return held.map((item) => item.record)
+    },
+    waitForCount(count: number, timeoutMs = 5000): Promise<void> {
+      if (totalIntercepted >= count) return Promise.resolve()
+      return new Promise<void>((resolve, reject) => {
+        const waiter = {
+          target: count,
+          resolve: () => {
+            clearTimeout(timer)
+            resolve()
+          },
+        }
+        const timer = setTimeout(() => {
+          const idx = waiters.indexOf(waiter)
+          if (idx >= 0) waiters.splice(idx, 1)
+          reject(
+            new Error(
+              `Timed out after ${timeoutMs}ms waiting for ${count} held API request(s) (received ${totalIntercepted})`,
+            ),
+          )
+        }, timeoutMs)
+        waiters.push(waiter)
+      })
+    },
+    releaseNext(): boolean {
+      const first = held[0]
+      if (!first) return false
+      first.record.release()
+      return true
+    },
+    releaseAll(): void {
+      for (const entry of [...held]) {
+        entry.record.release()
+      }
+    },
+    abortAll(errorCode?: string): void {
+      for (const entry of [...held]) {
+        entry.record.abort(errorCode)
+      }
+    },
+    async dispose(): Promise<void> {
+      if (disposed) return
+      disposed = true
+      for (const entry of [...held]) {
+        entry.record.release()
+      }
+      await page.unroute(url, handler)
+    },
+  }
+}

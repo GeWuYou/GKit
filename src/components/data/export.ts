@@ -1,4 +1,6 @@
-import { downloadBlob } from '../../platform/browser.js'
+import { downloadBlob, downloadText } from '../../platform/browser.js'
+
+export { downloadBlob, downloadText }
 
 export interface CsvExportColumn<T> {
   key?: keyof T & string

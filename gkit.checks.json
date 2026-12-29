@@ -121,5 +121,28 @@
     "exemptFiles": [
       "src/checks/"
     ]
+  },
+  "identifiers": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "browserCapability": {
+    "approvedAdapters": {
+      "src/platform/browser.ts": ["fullscreen"]
+    },
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "nativeOverlay": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "utilityExtraction": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
   }
 }

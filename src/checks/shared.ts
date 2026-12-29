@@ -158,8 +158,79 @@ export function stripCssComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))
 }
 
+/**
+ * Strips `//` and `/* ... *\/` comments from JS/TS/TSX source while preserving string/template
+ * literals and newline offsets so regex-based line numbers remain accurate.
+ */
+export function stripJsComments(source: string): string {
+  let out = ''
+  let i = 0
+  const len = source.length
+
+  while (i < len) {
+    const ch = source[i]!
+    const next = source[i + 1]
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      out += ch
+      i += 1
+      while (i < len) {
+        const cur = source[i]!
+        out += cur
+        if (cur === '\\' && i + 1 < len) {
+          out += source[i + 1]!
+          i += 2
+          continue
+        }
+        i += 1
+        if (cur === quote) break
+      }
+      continue
+    }
+
+    if (ch === '/' && next === '/') {
+      out += '  '
+      i += 2
+      while (i < len && source[i] !== '\n') {
+        out += ' '
+        i += 1
+      }
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      out += '  '
+      i += 2
+      while (i < len) {
+        if (source[i] === '*' && source[i + 1] === '/') {
+          out += '  '
+          i += 2
+          break
+        }
+        out += source[i] === '\n' ? '\n' : ' '
+        i += 1
+      }
+      continue
+    }
+
+    out += ch
+    i += 1
+  }
+
+  return out
+}
+
 export function stripJsAndCssComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' ')).replace(/(^|[^:])\/\/.*$/gm, '$1')
+  return stripJsComments(source)
+}
+
+export function lineNumberAtOffset(content: string, offset: number): number {
+  let line = 1
+  for (let i = 0; i < offset && i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 10) line += 1
+  }
+  return line
 }
 
 export function mergeScopedOptions<T extends ScopedCheckOptions>(

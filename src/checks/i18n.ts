@@ -4,6 +4,14 @@ import ts from 'typescript'
 import { createTsSourceFile, extractStaticObjectLiteral, getJsxTagName, lineOfNode } from './astUtils.js'
 import { checkI18nSnapshotParity, checkUnusedI18nKeys, flattenCatalog } from './i18nUnused.js'
 import {
+  DEFAULT_ZH_LATIN_ALLOWLIST,
+  checkPresentationParity,
+  comparePresentationSets,
+  extractPresentationEntries,
+  type PresentationParityOptions,
+  type PresentationParitySurface,
+} from './i18nPresentation.js'
+import {
   collectScopedFiles,
   isExemptPath,
   isTestOrGeneratedFile,
@@ -11,11 +19,19 @@ import {
   type ScopedCheckOptions,
 } from './shared.js'
 
+export {
+  comparePresentationSets,
+  extractPresentationEntries,
+  type PresentationParityOptions,
+  type PresentationParitySurface,
+}
+
 export type I18nRuleId =
   | 'i18n-key-parity'
   | 'i18n-placeholder-parity'
   | 'i18n-value-locale-parity'
   | 'i18n-snapshot-parity'
+  | 'i18n-presentation-parity'
   | 'i18n-unused-key'
   | 'no-inline-locale-map'
   | 'no-raw-api-error-toast'
@@ -43,6 +59,12 @@ export interface I18nGovernanceOptions extends ScopedCheckOptions {
   checkPlaceholderParity?: boolean
   /** Check value-level locale hygiene (empty values, CJK leaks in `en*` catalogs). Defaults to `true`. */
   checkValueLocaleParity?: boolean
+  /** Flag untranslated multi-word Latin prose in `zh*` catalogs. Defaults to `false`. */
+  checkZhUntranslatedLatin?: boolean
+  /** Extra technical/brand Latin phrases explicitly permitted in `zh*` catalogs when `checkZhUntranslatedLatin` is enabled. */
+  latinAllowlist?: readonly string[]
+  /** Optional declarative backend-to-frontend presentation parity audit (`i18n-presentation-parity`). */
+  presentationParity?: PresentationParityOptions
   /** Flag static locale catalog keys never referenced in non-locale `src/` files. Defaults to `false`. */
   checkUnusedKeys?: boolean
   /** Dynamic key prefixes (e.g. `'status.'`, `'errors.'`) exempted from `i18n-unused-key`. Defaults to `[]`. */
@@ -76,6 +98,7 @@ const DEFAULT_TOAST_FUNCTIONS = ['showToast', 'toast', 'notify'] as const
 const DEFAULT_IGNORED_JSX_TAGS = ['code', 'pre', 'kbd', 'svg', 'style', 'script'] as const
 const DEFAULT_LOCALE_DIRS = ['src/locales/'] as const
 const CJK_RE = /[\u3400-\u9fff]/
+const SENTENCE_LATIN_RE = /[A-Za-z]{2,}(?:\s+[A-Za-z]{2,})+/
 const ERROR_OBJECT_RE = /^(?:err|error|e|apiError|axiosError|res|response)$/i
 const RAW_ERROR_PROP_RE = /^(?:message|detail|error|statusText)$/
 
@@ -106,6 +129,8 @@ function compareCatalogPair(
   targetObj: Record<string, unknown>,
   checkPlaceholderParity: boolean,
   checkValueLocale: boolean,
+  checkZhLatin: boolean,
+  latinAllowlist: ReadonlySet<string>,
   violations: I18nViolation[],
 ): void {
   const baseFlat = flattenCatalog(baseObj)
@@ -176,6 +201,24 @@ function compareCatalogPair(
               file: spec.path,
               message: `Untranslated CJK text found in "${spec.locale}" at key "${key}"`,
             })
+          }
+          if (checkZhLatin && /^zh\b/i.test(spec.locale)) {
+            const stripped = value
+              .replace(/\{\{?[^}]+\}?\}/g, '')
+              .replace(/`[^`]+`/g, '')
+              .trim()
+            if (
+              stripped.length > 0 &&
+              !CJK_RE.test(stripped) &&
+              !latinAllowlist.has(stripped) &&
+              SENTENCE_LATIN_RE.test(stripped)
+            ) {
+              violations.push({
+                rule: 'i18n-value-locale-parity',
+                file: spec.path,
+                message: `Untranslated Latin prose found in "${spec.locale}" at key "${key}": "${value}"`,
+              })
+            }
           }
         }
       }
@@ -379,6 +422,8 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
     const base = loaded[0]
     const checkPlaceholderParity = options.checkPlaceholderParity ?? true
     const checkValueLocale = options.checkValueLocaleParity ?? true
+    const checkZhLatin = options.checkZhUntranslatedLatin ?? false
+    const latinAllowlist = new Set<string>([...DEFAULT_ZH_LATIN_ALLOWLIST, ...(options.latinAllowlist ?? [])])
     for (let i = 1; i < loaded.length; i += 1) {
       compareCatalogPair(
         base.spec,
@@ -387,6 +432,8 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
         loaded[i].obj,
         checkPlaceholderParity,
         checkValueLocale,
+        checkZhLatin,
+        latinAllowlist,
         violations,
       )
     }
@@ -394,6 +441,10 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
 
   if (options.snapshotPath) {
     violations.push(...checkI18nSnapshotParity(frontendRoot, loaded, options))
+  }
+
+  if (options.presentationParity) {
+    violations.push(...checkPresentationParity(frontendRoot, loaded, options.presentationParity))
   }
 
   if (options.checkUnusedKeys && loaded.length > 0) {

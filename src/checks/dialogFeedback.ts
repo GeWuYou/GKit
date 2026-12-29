@@ -22,6 +22,8 @@ export interface DialogFeedbackViolation {
 export interface DialogFeedbackGovernanceOptions extends ScopedCheckOptions {
   /** Dialog/drawer JSX tags audited for surfaced error/feedback state. */
   dialogTags?: readonly string[]
+  /** Dialog footer JSX tags whose `onClick` confirm buttons are checked for validation feedback. */
+  dialogFooterTags?: readonly string[]
   /** Recognized visible feedback components for dialog & form validation checks. */
   feedbackComponents?: readonly string[]
   /** Enable dialog error/feedback surfacing check. Defaults to `true`. */
@@ -31,6 +33,7 @@ export interface DialogFeedbackGovernanceOptions extends ScopedCheckOptions {
 }
 
 const DEFAULT_DIALOG_TAGS = ['Dialog', 'DialogContent', 'AppDrawer', 'ConfirmDialog'] as const
+const DEFAULT_DIALOG_FOOTER_TAGS = ['DialogFooter', 'AlertDialogFooter'] as const
 const DEFAULT_FEEDBACK_COMPONENTS = [
   'AppFormValidationFeedback',
   'FormMessage',
@@ -194,11 +197,39 @@ function subtreeHasVisibleFeedback(
   return found
 }
 
+function collectFeedbackIdentifiers(
+  fnNode: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+  stateBindings: readonly StateBinding[],
+): Set<string> {
+  const names = new Set<string>(
+    stateBindings.filter((b) => /(?:error|errors|invalid|feedback)/i.test(b.stateName)).map((b) => b.stateName),
+  )
+  const addBinding = (name: ts.BindingName) => {
+    if (ts.isIdentifier(name) && /(?:error|errors|invalid|feedback)/i.test(name.text)) {
+      names.add(name.text)
+    } else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+      for (const el of name.elements) {
+        if (ts.isBindingElement(el)) addBinding(el.name)
+      }
+    }
+  }
+  for (const param of fnNode.parameters) addBinding(param.name)
+  if (fnNode.body) {
+    const visit = (node: ts.Node) => {
+      if (ts.isVariableDeclaration(node)) addBinding(node.name)
+      ts.forEachChild(node, visit)
+    }
+    visit(fnNode.body)
+  }
+  return names
+}
+
 function inspectComponentFunction(
   fnNode: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
   sf: ts.SourceFile,
   relPath: string,
   dialogTags: ReadonlySet<string>,
+  dialogFooterTags: ReadonlySet<string>,
   feedbackComponents: ReadonlySet<string>,
   checkDialog: boolean,
   checkForm: boolean,
@@ -211,38 +242,46 @@ function inspectComponentFunction(
   const fnBody: ts.ConciseBody = body
 
   const dialogNodes: Array<ts.JsxElement | ts.JsxSelfClosingElement> = []
-  const formSubmitButtons: Array<{ node: ts.JsxOpeningElement | ts.JsxSelfClosingElement; guardText: string }> = []
+  const formSubmitButtons: Array<{
+    node: ts.JsxOpeningElement | ts.JsxSelfClosingElement
+    guardText: string
+    isDialogConfirm: boolean
+  }> = []
   let hasFormElement = false
   const jsxRoots: ts.Node[] = []
 
-  function collectJsx(node: ts.Node) {
-    // Do not descend into nested named component functions
-    if (
-      node !== body &&
-      (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node))
-    ) {
-      // Allow inline callbacks inside JSX (like onSubmit, render props)
-      if (ts.isFunctionDeclaration(node)) return
-    }
+  function collectJsx(node: ts.Node, insideDialog: boolean) {
+    if (node !== body && ts.isFunctionDeclaration(node)) return
 
     if (ts.isJsxElement(node)) {
       const tag = getJsxTagName(node.openingElement.tagName)
-      if (dialogTags.has(tag)) dialogNodes.push(node)
+      const isDlg = dialogTags.has(tag)
+      const nextInsideDialog = insideDialog || isDlg || dialogFooterTags.has(tag)
+      if (isDlg) dialogNodes.push(node)
       if (tag === 'form') {
         hasFormElement = true
         jsxRoots.push(node)
       }
-      inspectSubmitButton(node.openingElement, tag)
-    } else if (ts.isJsxSelfClosingElement(node)) {
+      inspectSubmitButton(node.openingElement, tag, nextInsideDialog)
+      ts.forEachChild(node.openingElement, (child) => collectJsx(child, nextInsideDialog))
+      for (const child of node.children) collectJsx(child, nextInsideDialog)
+      return
+    }
+    if (ts.isJsxSelfClosingElement(node)) {
       const tag = getJsxTagName(node.tagName)
+      const nextInsideDialog = insideDialog || dialogTags.has(tag) || dialogFooterTags.has(tag)
       if (dialogTags.has(tag)) dialogNodes.push(node)
-      inspectSubmitButton(node, tag)
+      inspectSubmitButton(node, tag, nextInsideDialog)
     }
 
-    ts.forEachChild(node, collectJsx)
+    ts.forEachChild(node, (child) => collectJsx(child, insideDialog))
   }
 
-  function inspectSubmitButton(el: ts.JsxOpeningElement | ts.JsxSelfClosingElement, tag: string) {
+  function inspectSubmitButton(
+    el: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+    tag: string,
+    insideDialog: boolean,
+  ) {
     if (tag !== 'button' && tag !== 'Button' && tag !== 'AppButton') return
     const typeAttr = getJsxAttribute(el.attributes, 'type')
     const typeVal = typeAttr?.initializer
@@ -252,7 +291,9 @@ function inspectComponentFunction(
           ? getStaticStringLiteral(typeAttr.initializer.expression)
           : null
       : null
-    if (typeVal !== 'submit') return
+    const isSubmit = typeVal === 'submit'
+    const isDialogOnClickConfirm = !isSubmit && insideDialog && Boolean(getJsxAttribute(el.attributes, 'onClick'))
+    if (!isSubmit && !isDialogOnClickConfirm) return
 
     const disabledAttr = getJsxAttribute(el.attributes, 'disabled')
     if (
@@ -262,12 +303,12 @@ function inspectComponentFunction(
     ) {
       const guardText = disabledAttr.initializer.expression.getText(sf)
       if (VALIDATION_STATE_RE.test(guardText)) {
-        formSubmitButtons.push({ node: el, guardText })
+        formSubmitButtons.push({ node: el, guardText, isDialogConfirm: isDialogOnClickConfirm })
       }
     }
   }
 
-  collectJsx(body)
+  collectJsx(body, false)
 
   const stateBindings = collectUseStateBindings(body, sf)
 
@@ -305,24 +346,23 @@ function inspectComponentFunction(
     }
   }
 
-  // 2. Form validation feedback surfacing check
+  // 2. Form & dialog confirm validation feedback surfacing check
   if (checkForm && !exemptForm && (hasFormElement || formSubmitButtons.length > 0)) {
-    const validationErrorVars = new Set(
-      stateBindings.filter((b) => /(?:error|errors|invalid|feedback)/i.test(b.stateName)).map((b) => b.stateName),
-    )
+    const validationErrorVars = collectFeedbackIdentifiers(fnNode, stateBindings)
 
     if (formSubmitButtons.length > 0) {
-      const rootsToCheck = jsxRoots.length > 0 ? jsxRoots : [body]
+      const rootsToCheck = jsxRoots.length > 0 ? jsxRoots : dialogNodes.length > 0 ? dialogNodes : [body]
       const hasVisible = rootsToCheck.some((root) =>
         subtreeHasVisibleFeedback(root, feedbackComponents, validationErrorVars),
       )
       if (!hasVisible) {
         const firstBtn = formSubmitButtons[0]
+        const actionLabel = firstBtn.isDialogConfirm ? 'Dialog confirm button' : 'Submit button'
         violations.push({
           rule: 'form-unsurfaced-validation-feedback',
           file: relPath,
           line: lineOfNode(sf, firstBtn.node),
-          message: `Submit button disabled by validation guard (${firstBtn.guardText}) without rendering visible validation feedback (e.g. <AppFormValidationFeedback>, role="alert", or aria-live)`,
+          message: `${actionLabel} disabled by validation guard (${firstBtn.guardText}) without rendering visible validation feedback (e.g. <AppFormValidationFeedback>, role="alert", role="status", aria-live, or aria-invalid)`,
         })
       }
     }
@@ -345,56 +385,39 @@ export function checkDialogFeedbackFile(
   if ((!checkDialog || exemptDialog) && (!checkForm || exemptForm)) return []
 
   const dialogTags = new Set(options.dialogTags ?? DEFAULT_DIALOG_TAGS)
+  const dialogFooterTags = new Set(options.dialogFooterTags ?? DEFAULT_DIALOG_FOOTER_TAGS)
   const feedbackComponents = new Set(options.feedbackComponents ?? DEFAULT_FEEDBACK_COMPONENTS)
 
   const sf = createTsSourceFile(normalized, content)
   const violations: DialogFeedbackViolation[] = []
 
+  const runOn = (fn: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression) =>
+    inspectComponentFunction(
+      fn,
+      sf,
+      normalized,
+      dialogTags,
+      dialogFooterTags,
+      feedbackComponents,
+      checkDialog,
+      checkForm,
+      exemptDialog,
+      exemptForm,
+      violations,
+    )
+
   for (const stmt of sf.statements) {
     if (ts.isFunctionDeclaration(stmt) && stmt.body) {
-      inspectComponentFunction(
-        stmt,
-        sf,
-        normalized,
-        dialogTags,
-        feedbackComponents,
-        checkDialog,
-        checkForm,
-        exemptDialog,
-        exemptForm,
-        violations,
-      )
+      runOn(stmt)
     } else if (ts.isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
         if (decl.initializer && (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))) {
-          inspectComponentFunction(
-            decl.initializer,
-            sf,
-            normalized,
-            dialogTags,
-            feedbackComponents,
-            checkDialog,
-            checkForm,
-            exemptDialog,
-            exemptForm,
-            violations,
-          )
+          runOn(decl.initializer)
         }
       }
     } else if (ts.isExportAssignment(stmt)) {
       if (ts.isArrowFunction(stmt.expression) || ts.isFunctionExpression(stmt.expression)) {
-        inspectComponentFunction(
-          stmt.expression,
-          sf,
-          normalized,
-          dialogTags,
-          feedbackComponents,
-          checkDialog,
-          checkForm,
-          exemptDialog,
-          exemptForm,
-          violations,
-        )
+        runOn(stmt.expression)
       }
     }
   }

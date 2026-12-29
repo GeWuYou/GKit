@@ -33,6 +33,8 @@ export interface A11yGovernanceOptions extends ScopedCheckOptions {
   requireTabIndexOnClickable?: boolean
   /** Forbid native HTML `title=` attributes (except on `<iframe>`) and imperative `.setAttribute('title', ...)`. Defaults to `false`. */
   forbidNativeTitle?: boolean
+  /** Capitalized interactive/UI primitive component tags whose `title=` prop is also checked when `forbidNativeTitle` is enabled. */
+  titleCheckedComponents?: readonly string[]
   /** Forbid nested `<TooltipProvider>` outside root shell files. Defaults to `false`. */
   forbidNestedTooltipProvider?: boolean
   /** Relative file paths permitted to mount the root `<TooltipProvider>`. */
@@ -41,7 +43,8 @@ export interface A11yGovernanceOptions extends ScopedCheckOptions {
 
 const DEFAULT_BUTTON_TAGS = ['button', 'Button', 'AppButton'] as const
 const DEFAULT_INTERACTIVE_TAGS = ['button', 'Button', 'AppButton', 'a', 'Link', 'NavLink'] as const
-const CLICKABLE_NON_INTERACTIVE_TAGS = new Set(['div', 'span', 'tr', 'li'])
+const DEFAULT_TITLE_CHECKED_COMPONENTS = ['Button', 'AppButton', 'Badge', 'IconButton', 'Link', 'NavLink', 'a'] as const
+const CLICKABLE_NON_INTERACTIVE_TAGS = new Set(['div', 'span', 'tr', 'li', 'p', 'section', 'article', 'td', 'header'])
 
 function hasSpreadAttribute(attributes: ts.JsxAttributes): boolean {
   return attributes.properties.some((prop) => ts.isJsxSpreadAttribute(prop))
@@ -57,6 +60,26 @@ function hasNonEmptyAttribute(attributes: ts.JsxAttributes, name: string): boole
     return Boolean(attr.initializer.expression)
   }
   return false
+}
+
+function isStopPropagationOnlyHandler(attr: ts.JsxAttribute): boolean {
+  if (!attr.initializer || !ts.isJsxExpression(attr.initializer) || !attr.initializer.expression) {
+    return false
+  }
+  let expr = attr.initializer.expression
+  while (ts.isParenthesizedExpression(expr)) expr = expr.expression
+  if (!ts.isArrowFunction(expr) && !ts.isFunctionExpression(expr)) return false
+
+  const isPropagationCall = (node: ts.Expression): boolean =>
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    (node.expression.name.text === 'stopPropagation' || node.expression.name.text === 'preventDefault')
+
+  if (!ts.isBlock(expr.body)) {
+    return isPropagationCall(expr.body)
+  }
+  if (expr.body.statements.length === 0) return false
+  return expr.body.statements.every((stmt) => ts.isExpressionStatement(stmt) && isPropagationCall(stmt.expression))
 }
 
 function hasFocusableTabIndex(attributes: ts.JsxAttributes): boolean {
@@ -200,6 +223,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
 
   const buttonTags = new Set(options.buttonTags ?? DEFAULT_BUTTON_TAGS)
   const interactiveTags = new Set(options.interactiveTags ?? DEFAULT_INTERACTIVE_TAGS)
+  const titleCheckedComponents = new Set(options.titleCheckedComponents ?? DEFAULT_TITLE_CHECKED_COMPONENTS)
   const requireTabIndex = options.requireTabIndexOnClickable ?? true
   const forbidNativeTitle = options.forbidNativeTitle ?? false
   const forbidNestedTooltipProvider = options.forbidNestedTooltipProvider ?? false
@@ -242,7 +266,8 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       })
     }
 
-    if (CLICKABLE_NON_INTERACTIVE_TAGS.has(tag) && getJsxAttribute(attributes, 'onClick')) {
+    const onClickAttr = getJsxAttribute(attributes, 'onClick')
+    if (CLICKABLE_NON_INTERACTIVE_TAGS.has(tag) && onClickAttr && !isStopPropagationOnlyHandler(onClickAttr)) {
       const hasRole = hasNonEmptyAttribute(attributes, 'role')
       const hasKeyboard = Boolean(getJsxAttribute(attributes, 'onKeyDown') || getJsxAttribute(attributes, 'onKeyUp'))
       const hasTabIndex = !requireTabIndex || hasFocusableTabIndex(attributes)
@@ -260,7 +285,8 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       }
     }
 
-    if (forbidNativeTitle && /^[a-z]/.test(tag) && tag !== 'iframe' && getJsxAttribute(attributes, 'title')) {
+    const checkTitleOnTag = (/^[a-z]/.test(tag) && tag !== 'iframe') || titleCheckedComponents.has(tag)
+    if (forbidNativeTitle && checkTitleOnTag && getJsxAttribute(attributes, 'title')) {
       violations.push({
         rule: 'no-native-title',
         file: normalized,

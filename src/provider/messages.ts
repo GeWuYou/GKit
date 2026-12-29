@@ -47,6 +47,10 @@ export function mergeWorkbenchMessages(
     dropzone: { ...base.dropzone, ...override.dropzone },
     expandable: { ...base.expandable, ...override.expandable },
     tableExport: { ...base.tableExport, ...override.tableExport },
+    unsavedChanges: { ...base.unsavedChanges, ...override.unsavedChanges },
+    ansiLog: { ...base.ansiLog, ...override.ansiLog },
+    savedViews: { ...base.savedViews, ...override.savedViews },
+    dateTimeRange: { ...base.dateTimeRange, ...override.dateTimeRange },
   }
 }
 
