@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
+import { getJsxAttribute, getJsxTagName, getStaticStringLiteral, lineOfNode } from './astUtils.js'
 
 export type GovernanceRuleId =
   | 'i18n-key-parity'
@@ -17,6 +19,9 @@ export type GovernanceRuleId =
   | 'no-explicit-any'
   | 'a11y-button-img-guard'
   | 'no-direct-fetch-in-modules'
+  | 'no-badge-raw-truncate'
+  | 'no-unclipped-table-cell-max-width'
+  | 'no-dangling-tailwind-variant'
 
 export interface GovernanceViolation {
   rule: GovernanceRuleId
@@ -167,4 +172,101 @@ export function matchesAnyPath(relPath: string, patterns: readonly string[]): bo
     }
     return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
   })
+}
+
+const DANGLING_VARIANT_RE = /(?:^|\s)(?:sm|md|lg|xl|2xl):\s/
+
+function collectStaticStringsFromExpression(expr: ts.Expression | undefined): string[] {
+  if (!expr) return []
+  const direct = getStaticStringLiteral(expr)
+  if (direct !== null) return [direct]
+  if (ts.isCallExpression(expr)) {
+    const out: string[] = []
+    for (const arg of expr.arguments) {
+      out.push(...collectStaticStringsFromExpression(arg))
+    }
+    return out
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [...collectStaticStringsFromExpression(expr.whenTrue), ...collectStaticStringsFromExpression(expr.whenFalse)]
+  }
+  if (ts.isBinaryExpression(expr)) {
+    return [...collectStaticStringsFromExpression(expr.left), ...collectStaticStringsFromExpression(expr.right)]
+  }
+  return []
+}
+
+function getAttrStaticStrings(attributes: ts.JsxAttributes, name: string): string[] {
+  const attr = getJsxAttribute(attributes, name)
+  if (!attr?.initializer) return []
+  if (ts.isStringLiteral(attr.initializer)) return [attr.initializer.text]
+  if (ts.isJsxExpression(attr.initializer)) {
+    return collectStaticStringsFromExpression(attr.initializer.expression)
+  }
+  return []
+}
+
+function getPropertyNameText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+    return name.text
+  }
+  return null
+}
+
+/**
+ * AST layout hygiene checks guarding against broken inline-flex Badge truncation,
+ * unclipped table cell `max-w-*` column bleed, and dangling Tailwind responsive prefixes.
+ */
+export function inspectLayoutHygieneAst(
+  sf: ts.SourceFile,
+  normalized: string,
+  push: (violation: GovernanceViolation) => void,
+): void {
+  function visit(node: ts.Node): void {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = getJsxTagName(node.tagName)
+      const line = lineOfNode(sf, node)
+      const classStrings = getAttrStaticStrings(node.attributes, 'className')
+
+      if (tag === 'Badge') {
+        const hasRawTruncate = classStrings.some((cls) => /(?:^|\s)truncate(?:\s|$)/.test(cls))
+        if (hasRawTruncate) {
+          push({
+            rule: 'no-badge-raw-truncate',
+            file: normalized,
+            line,
+            message:
+              'Avoid raw "truncate" in <Badge className="..."> (ellipsis fails on inline-flex); use <Badge truncate /> instead',
+          })
+        }
+      }
+
+      if (classStrings.some((cls) => DANGLING_VARIANT_RE.test(cls))) {
+        push({
+          rule: 'no-dangling-tailwind-variant',
+          file: normalized,
+          line,
+          message: 'Dangling Tailwind responsive prefix (e.g. "sm: ") found in className; remove or complete it',
+        })
+      }
+    }
+
+    if (ts.isPropertyAssignment(node) && getPropertyNameText(node.name) === 'cellClassName') {
+      const values = collectStaticStringsFromExpression(node.initializer)
+      const combined = values.join(' ')
+      if (/\bmax-w-/.test(combined) && !/\boverflow-(?:hidden|clip|x-clip|x-hidden)\b/.test(combined)) {
+        push({
+          rule: 'no-unclipped-table-cell-max-width',
+          file: normalized,
+          line: lineOfNode(sf, node),
+          message:
+            'Table cellClassName with max-w-* must pair with overflow-x-clip/overflow-hidden or constrain an inner min-w-0 wrapper to prevent cross-column bleed',
+        })
+      }
+    }
+
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sf)
 }

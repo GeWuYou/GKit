@@ -125,13 +125,15 @@ function isInteractiveDescendant(event: MouseEvent<HTMLTableRowElement>): boolea
   return Boolean(interactive && interactive !== event.currentTarget && event.currentTarget.contains(interactive))
 }
 
+function hasUnclippedMaxWidth(cls?: string): boolean {
+  return Boolean(cls && /\bmax-w-/.test(cls) && !/\boverflow-/.test(cls))
+}
+
 function normalizeDataAttributes(attrs?: RowDataAttributes): Record<string, string> {
   if (!attrs) return {}
   const normalized: Record<string, string> = {}
   for (const [key, value] of Object.entries(attrs)) {
-    if (value === undefined) continue
-    const attrKey = key.startsWith('data-') ? key : `data-${key}`
-    normalized[attrKey] = String(value)
+    if (value !== undefined) normalized[key.startsWith('data-') ? key : `data-${key}`] = String(value)
   }
   return normalized
 }
@@ -451,6 +453,7 @@ export function AppDataTable<T>({
                                   ? 'pl-4 pr-5'
                                   : 'px-4',
                               alignClass(col.align),
+                              hasUnclippedMaxWidth(col.cellClassName) && 'overflow-x-clip',
                               col.cellClassName,
                             )}
                           >
