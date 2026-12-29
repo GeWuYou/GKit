@@ -1,10 +1,34 @@
 import { cn } from '../../lib/cn.js'
+import type { RealtimeConnectionStatus } from '../../realtime/eventStream.js'
 import { Tooltip } from './Controls.js'
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'polling'
 
+/**
+ * Maps a `RealtimeConnectionStatus` (from `@gewuyou/gkit-ui/realtime`) or `ConnectionStatus`
+ * into a canonical badge presentation status.
+ */
+export function mapRealtimeStatusToBadge(status: RealtimeConnectionStatus | ConnectionStatus): ConnectionStatus {
+  switch (status) {
+    case 'connected':
+      return 'connected'
+    case 'connecting':
+      return 'connecting'
+    case 'reconnecting':
+      return 'reconnecting'
+    case 'idle':
+    case 'polling':
+      return 'polling'
+    case 'unauthorized':
+    case 'unavailable':
+    case 'disconnected':
+    default:
+      return 'disconnected'
+  }
+}
+
 export interface AppConnectionStatusBadgeProps {
-  status: ConnectionStatus
+  status: ConnectionStatus | RealtimeConnectionStatus
   label: string
   tooltip: string
   reconnectAriaLabel?: string
@@ -15,7 +39,8 @@ export interface AppConnectionStatusBadgeProps {
 
 /**
  * Controlled realtime/SSE connection status pill with animated indicator dot,
- * tooltip explanation, and optional click-to-reconnect button when degraded.
+ * tooltip explanation, direct `RealtimeConnectionStatus` support,
+ * and optional click-to-reconnect button when degraded.
  */
 export function AppConnectionStatusBadge({
   status,
@@ -26,14 +51,15 @@ export function AppConnectionStatusBadge({
   testId = 'realtime-status-badge',
   className,
 }: AppConnectionStatusBadgeProps) {
-  const isConnected = status === 'connected'
-  const isReconnecting = status === 'reconnecting' || status === 'connecting'
+  const badgeStatus = mapRealtimeStatusToBadge(status)
+  const isConnected = badgeStatus === 'connected'
+  const isReconnecting = badgeStatus === 'reconnecting' || badgeStatus === 'connecting'
 
   const toneClass = isConnected
     ? 'bg-[var(--app-success-soft)] text-[var(--app-success)] border-[var(--app-success-border)]'
     : isReconnecting
       ? 'bg-[var(--app-warning-soft)] text-[var(--app-warning)] border-[var(--app-warning-border)]'
-      : status === 'polling'
+      : badgeStatus === 'polling'
         ? 'bg-[var(--app-surface-muted)] text-[var(--app-fg-muted)] border-[var(--app-border)]'
         : 'bg-[var(--app-danger-soft)] text-[var(--app-danger)] border-[var(--app-danger-border)]'
 
@@ -58,7 +84,14 @@ export function AppConnectionStatusBadge({
   return (
     <Tooltip content={tooltip} side="bottom">
       {isConnected || !onReconnect ? (
-        <span role="status" data-testid={testId} data-status={status} aria-label={label} className={pillClass}>
+        <span
+          role="status"
+          data-testid={testId}
+          data-status={status}
+          data-badge-status={badgeStatus}
+          aria-label={label}
+          className={pillClass}
+        >
           {content}
         </span>
       ) : (
@@ -66,6 +99,7 @@ export function AppConnectionStatusBadge({
           type="button"
           data-testid={testId}
           data-status={status}
+          data-badge-status={badgeStatus}
           aria-label={reconnectAriaLabel ? `${label} — ${reconnectAriaLabel}` : label}
           onClick={onReconnect}
           className={cn(

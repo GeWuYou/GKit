@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { cn } from '../../lib/cn.js'
+import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 
 export interface NumberScrubberInputProps {
   value: number
@@ -35,6 +36,8 @@ export interface NumberScrubberInputProps {
   precision?: number
   disabled?: boolean
   ariaLabel?: string
+  /** Optional custom `aria-valuetext`; defaults to `<value> <unit>` when `unit` is set. */
+  ariaValueText?: string
   className?: string
 }
 
@@ -84,8 +87,10 @@ export function NumberScrubberInput({
   precision,
   disabled = false,
   ariaLabel,
+  ariaValueText,
   className,
 }: NumberScrubberInputProps) {
+  const { messages } = useWorkbenchUi()
   const resolvedPrecision = useMemo(() => {
     if (precision !== undefined) return Math.max(0, precision)
     return Math.max(decimalsOf(step), decimalsOf(step * altMultiplier), decimalsOf(value))
@@ -101,8 +106,10 @@ export function NumberScrubberInput({
 
   const scrubRef = useRef<{
     pointerId: number
-    startX: number
     startValue: number
+    lastX: number
+    accumulatedValue: number
+    residualPx: number
     lastEmitted: number
   } | null>(null)
 
@@ -121,16 +128,24 @@ export function NumberScrubberInput({
     (clientX: number, shiftKey: boolean, altKey: boolean) => {
       const state = scrubRef.current
       if (!state) return
+      const dx = clientX - state.lastX
+      if (dx === 0) return
+      state.lastX = clientX
+      const pxStep = Math.max(1, pixelsPerStep)
+      const totalPx = state.residualPx + dx
+      const deltaSteps = Math.trunc(totalPx / pxStep)
+      state.residualPx = totalPx - deltaSteps * pxStep
+      if (deltaSteps === 0) return
       const effectiveStep = step * (shiftKey ? shiftMultiplier : altKey ? altMultiplier : 1)
-      const deltaSteps = Math.round((clientX - state.startX) / Math.max(1, pixelsPerStep))
-      const next = normalize(state.startValue + deltaSteps * effectiveStep)
+      state.accumulatedValue = clampValue(state.accumulatedValue + deltaSteps * effectiveStep, min, max)
+      const next = normalize(state.accumulatedValue)
       if (next !== state.lastEmitted) {
         state.lastEmitted = next
         setText(formatNum(next))
         onChange(next)
       }
     },
-    [altMultiplier, formatNum, normalize, onChange, pixelsPerStep, shiftMultiplier, step],
+    [altMultiplier, formatNum, max, min, normalize, onChange, pixelsPerStep, shiftMultiplier, step],
   )
 
   const finishScrub = useCallback(() => {
@@ -169,8 +184,10 @@ export function NumberScrubberInput({
     event.preventDefault()
     scrubRef.current = {
       pointerId: event.pointerId,
-      startX: event.clientX,
       startValue: latestValueRef.current,
+      lastX: event.clientX,
+      accumulatedValue: latestValueRef.current,
+      residualPx: 0,
       lastEmitted: latestValueRef.current,
     }
     try {
@@ -228,6 +245,31 @@ export function NumberScrubberInput({
         onChange(next)
         onCommit?.(next)
       }
+    } else if (event.key === 'PageUp' || event.key === 'PageDown') {
+      event.preventDefault()
+      const dir = event.key === 'PageUp' ? 1 : -1
+      const next = normalize(latestValueRef.current + dir * step * shiftMultiplier)
+      setText(formatNum(next))
+      if (next !== latestValueRef.current) {
+        onChange(next)
+        onCommit?.(next)
+      }
+    } else if (event.key === 'Home' && min !== undefined) {
+      event.preventDefault()
+      const next = normalize(min)
+      setText(formatNum(next))
+      if (next !== latestValueRef.current) {
+        onChange(next)
+        onCommit?.(next)
+      }
+    } else if (event.key === 'End' && max !== undefined) {
+      event.preventDefault()
+      const next = normalize(max)
+      setText(formatNum(next))
+      if (next !== latestValueRef.current) {
+        onChange(next)
+        onCommit?.(next)
+      }
     } else if (event.key === 'Enter') {
       event.preventDefault()
       commitText(text)
@@ -273,10 +315,11 @@ export function NumberScrubberInput({
         type="text"
         inputMode="decimal"
         role="spinbutton"
-        aria-label={ariaLabel ?? label ?? 'Numeric value'}
+        aria-label={ariaLabel ?? label ?? messages.scrubber.ariaLabel}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
+        aria-valuetext={ariaValueText ?? (unit ? `${formatNum(value)} ${unit}` : undefined)}
         disabled={disabled}
         value={text}
         onChange={(event) => setText(event.target.value)}

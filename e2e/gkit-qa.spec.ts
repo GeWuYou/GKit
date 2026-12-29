@@ -12,8 +12,10 @@ function storyUrl(id: string, theme: 'light' | 'dark' = 'light'): string {
   return `/iframe.html?id=${id}&viewMode=story&globals=theme:${theme}`
 }
 
-test.describe('GKit v0.7.0 Real-Browser QA Suite', () => {
-  test('CSS @layer cascade, WCAG AA contrast, and calibrated neutral surface contract', async ({ page }) => {
+test.describe('GKit v0.8.0 Real-Browser QA Suite', () => {
+  test('CSS @layer cascade, WCAG AA / 1.4.11 contrast, calibrated surfaces & nested AppearanceScope isolation', async ({
+    page,
+  }) => {
     for (const theme of ['light', 'dark'] as const) {
       await page.goto(storyUrl('gkit-foundation--default', theme))
       await page.waitForSelector('[data-testid="qa-layer-override-card"]')
@@ -45,6 +47,30 @@ test.describe('GKit v0.7.0 Real-Browser QA Suite', () => {
         expect(rgbMatch[1]).toBe(rgbMatch[2])
         expect(rgbMatch[2]).toBe(rgbMatch[3])
       }
+
+      // 4. Calibrated fg-faint on surface-muted achieves WCAG AA >= 4.5:1
+      const calFaint = await page.locator('[data-testid="qa-calibrated-faint-muted"]').evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        return { fg: cs.color, bg: cs.backgroundColor }
+      })
+      expect(contrastRatio(calFaint.fg, calFaint.bg)).toBeGreaterThanOrEqual(4.5)
+
+      // 5. Calibrated input border-control achieves WCAG 1.4.11 >= 3.0:1 against surface
+      const calControl = await page.locator('[data-testid="qa-calibrated-input"]').evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        return { border: cs.borderTopColor, bg: cs.backgroundColor }
+      })
+      expect(contrastRatio(calControl.border, calControl.bg)).toBeGreaterThanOrEqual(3.0)
+
+      // 6. Nested dark emerald AppearanceScope resolves dark background & emerald primary-text (not stale light cobalt)
+      const nested = await page.locator('[data-testid="qa-nested-dark-emerald-scope"]').evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        const pill = el.querySelector('[data-testid="qa-nested-emerald-pill"]') as HTMLElement
+        const pillCs = window.getComputedStyle(pill)
+        return { bg: cs.backgroundColor, pillColor: pillCs.color }
+      })
+      expect(nested.bg).toBe('rgb(14, 18, 29)')
+      expect(nested.pillColor).toBe('rgb(121, 224, 181)')
     }
   })
 
@@ -250,18 +276,59 @@ test.describe('GKit v0.7.0 Real-Browser QA Suite', () => {
     const nextPct = Number(await curtainSlider.getAttribute('aria-valuenow'))
     expect(nextPct).toBeGreaterThan(50)
 
-    // 3. AppEChart renders SVG
+    // 3. AppEChart renders SVG inside interactive role="region"
+    const chartRegion = page.locator('[data-testid="qa-echart-card"] [role="region"]')
+    await expect(chartRegion).toBeVisible()
     await expect(page.locator('[data-testid="qa-echart-card"] svg').first()).toBeVisible()
 
-    // 4. AppCompareLightbox modes & consumer footerActions
+    // 4. AppCompareLightbox modes, sidePanel, pins & consumer footerActions
     await page.click('[data-testid="qa-open-compare-lightbox"]')
     const lightbox = page.getByRole('dialog')
     await expect(lightbox).toBeVisible()
+    await expect(lightbox.getByTestId('qa-compare-side-panel')).toContainText('Pins (1)')
     await lightbox.getByRole('button', { name: 'Split' }).click()
     await expect(lightbox.locator('[role="slider"]')).toBeVisible()
     await lightbox.getByRole('button', { name: 'Onion skin' }).click()
     await expect(lightbox.getByRole('button', { name: 'Mark Reviewed' })).toBeVisible()
     await lightbox.getByRole('button', { name: 'Mark Reviewed' }).click()
     await expect(lightbox).toBeHidden()
+  })
+
+  test('v0.8 SkipLink, ConfirmDialog reasonField & acknowledgeLabel, and MediaViewportCanvas keyboard zoom/pan', async ({
+    page,
+  }) => {
+    // 1. AppWorkbenchShell built-in SkipLink jumps focus to <main>
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(storyUrl('gkit-dataworkbench--default', 'light'))
+    const skipLink = page.getByRole('link', { name: 'Skip to main content' })
+    await skipLink.focus()
+    await expect(skipLink).toBeVisible()
+    await skipLink.click()
+    const activeTag = await page.evaluate(() => document.activeElement?.tagName)
+    expect(activeTag).toBe('MAIN')
+
+    // 2. ConfirmDialog reasonField + acknowledgeLabel + showClose
+    await page.goto(storyUrl('gkit-overlays--default', 'light'))
+    await page.click('[data-testid="qa-open-confirm"]')
+    const alertDlg = page.getByRole('alertdialog')
+    await expect(alertDlg).toBeVisible()
+    const deleteBtn = alertDlg.getByRole('button', { name: 'Delete' })
+    await expect(deleteBtn).toBeDisabled()
+    await alertDlg.getByLabel('Deletion reason').fill('Expired build')
+    await alertDlg.getByRole('checkbox').click()
+    await expect(deleteBtn).toBeEnabled()
+    await deleteBtn.click()
+    await expect(alertDlg).toBeHidden()
+    await expect(page.getByTestId('qa-confirm-outcome')).toHaveText('Outcome: confirmed:Expired build')
+
+    // 3. MediaViewportCanvas keyboard zoom (+ / - / 0) & Arrow panning when focused
+    await page.goto(storyUrl('gkit-mediaandchartsv7--default', 'light'))
+    const stage = page.locator('[data-testid="qa-media-viewport-card"] [data-testid="media-viewport-stage"]')
+    const readout = page.locator('[data-testid="qa-media-viewport-card"] [data-testid="media-zoom-readout"]')
+    await stage.focus()
+    await page.keyboard.press('=')
+    await expect(readout).toHaveText('125%')
+    await page.keyboard.press('0')
+    await expect(readout).toHaveText('100%')
   })
 })

@@ -23,11 +23,40 @@ export function normalizeRelPath(filePath: string): string {
   return filePath.replace(/\\/g, '/').replace(/^\.\//, '')
 }
 
+function globToRegExp(globPattern: string): RegExp {
+  let out = '^'
+  for (let i = 0; i < globPattern.length; i += 1) {
+    const ch = globPattern[i]!
+    if (ch === '*') {
+      if (globPattern[i + 1] === '*') {
+        if (globPattern[i + 2] === '/') {
+          out += '(?:.*/)?'
+          i += 2
+        } else {
+          out += '.*'
+          i += 1
+        }
+      } else {
+        out += '[^/]*'
+      }
+    } else if (ch === '?') {
+      out += '[^/]'
+    } else {
+      out += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    }
+  }
+  out += '$'
+  return new RegExp(out)
+}
+
 export function isExemptPath(relPath: string, exemptFiles: readonly string[]): boolean {
   const normalized = normalizeRelPath(relPath)
   return exemptFiles.some((entry) => {
     const clean = normalizeRelPath(entry)
     if (!clean) return false
+    if (clean.includes('*') || clean.includes('?')) {
+      return globToRegExp(clean).test(normalized)
+    }
     if (clean.endsWith('/')) {
       return normalized.startsWith(clean) || normalized.includes(`/${clean}`)
     }

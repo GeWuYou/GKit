@@ -10,12 +10,12 @@ import {
 } from '../../theme/bootstrap.js'
 import type { AccentPreset } from '../ui/AppAppearanceMenu.js'
 
-const VALID_ACCENTS: readonly AccentPreset[] = ['cobalt', 'sakura', 'astral', 'emerald']
+const DEFAULT_VALID_ACCENTS: readonly AccentPreset[] = ['cobalt', 'sakura', 'astral', 'emerald']
 
-export interface AppearanceControllerSnapshot {
+export interface AppearanceControllerSnapshot<TAccent extends string = AccentPreset> {
   theme: ThemePreference
   resolvedTheme: ResolvedTheme
-  accent: AccentPreset
+  accent: TAccent
   surface: SurfaceMode
   density: DensityMode
   pageTabsEnabled: boolean
@@ -23,10 +23,12 @@ export interface AppearanceControllerSnapshot {
   locale: WorkbenchUiLocale
 }
 
-export interface AppearanceControllerOptions {
+export interface AppearanceControllerOptions<TAccent extends string = AccentPreset> {
   storagePrefix?: string
   defaultTheme?: ThemePreference
-  defaultAccent?: AccentPreset
+  defaultAccent?: TAccent
+  /** Allowed accent identifiers when hydrating from storage or setting accents. Defaults to the 4 GKit presets. */
+  validAccents?: readonly TAccent[]
   defaultSurface?: SurfaceMode
   defaultDensity?: DensityMode
   defaultPageTabsEnabled?: boolean
@@ -38,14 +40,18 @@ export interface AppearanceControllerOptions {
   targetElement?: HTMLElement | null
   /** Whether to apply attributes to DOM immediately and on changes. Defaults to `true`. */
   syncDom?: boolean
+  /** Synchronize persisted appearance keys across browser tabs via `window` `storage` events. Defaults to `true`. */
+  syncCrossTab?: boolean
+  /** Optional observer invoked whenever the snapshot changes (local setters, system media, or cross-tab sync). */
+  onChange?: (snapshot: AppearanceControllerSnapshot<TAccent>, previous: AppearanceControllerSnapshot<TAccent>) => void
 }
 
-export interface AppearanceController {
-  getSnapshot: () => AppearanceControllerSnapshot
+export interface AppearanceController<TAccent extends string = AccentPreset> {
+  getSnapshot: () => AppearanceControllerSnapshot<TAccent>
   subscribe: (listener: () => void) => () => void
   setTheme: (theme: ThemePreference) => void
   toggleTheme: () => void
-  setAccent: (accent: AccentPreset) => void
+  setAccent: (accent: TAccent) => void
   setSurface: (surface: SurfaceMode) => void
   setDensity: (density: DensityMode) => void
   setPageTabsEnabled: (enabled: boolean) => void
@@ -79,16 +85,40 @@ function detectInitialLocale(fallback: WorkbenchUiLocale): WorkbenchUiLocale {
   return fallback
 }
 
+function parseThemeValue(raw: string | null, fallback: ThemePreference): ThemePreference {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : fallback
+}
+
+function parseSurfaceValue(raw: string | null, fallback: SurfaceMode): SurfaceMode {
+  return raw === 'calibrated' || raw === 'default' ? raw : fallback
+}
+
+function parseDensityValue(raw: string | null, fallback: DensityMode): DensityMode {
+  return raw === 'compact' || raw === 'comfortable' || raw === 'spacious' ? raw : fallback
+}
+
 /**
  * Headless, zero-dependency workbench appearance & layout preference controller.
- * Supports `'light' | 'dark' | 'system'` theme resolution, accent presets, calibrated neutral surfaces,
- * density, workspace page tabs, sidebar collapse, and locale sync.
+ * Supports `'light' | 'dark' | 'system'` theme resolution, custom `validAccents`,
+ * calibrated neutral surfaces, density, workspace page tabs, sidebar collapse,
+ * locale sync, `onChange` notifications, and cross-tab `storage` synchronization.
  */
-export function createAppearanceController(options: AppearanceControllerOptions = {}): AppearanceController {
+export function createAppearanceController<TAccent extends string = AccentPreset>(
+  options: AppearanceControllerOptions<TAccent> = {},
+): AppearanceController<TAccent> {
   const prefix = options.storagePrefix ?? 'gkit'
   const storage =
     options.storage !== undefined ? options.storage : typeof window !== 'undefined' ? window.localStorage : null
   const syncDom = options.syncDom ?? true
+  const syncCrossTab = options.syncCrossTab ?? true
+  const validAccents = (options.validAccents ?? DEFAULT_VALID_ACCENTS) as readonly TAccent[]
+  const defaultTheme = options.defaultTheme ?? 'system'
+  const defaultAccent = (options.defaultAccent ?? validAccents[0] ?? ('cobalt' as TAccent)) as TAccent
+  const defaultSurface = options.defaultSurface ?? 'default'
+  const defaultDensity = options.defaultDensity ?? 'comfortable'
+  const defaultPageTabsEnabled = options.defaultPageTabsEnabled ?? true
+  const defaultSidebarCollapsed = options.defaultSidebarCollapsed ?? false
+  const defaultLocale = options.defaultLocale ?? 'en'
 
   const keys = {
     theme: `${prefix}_theme`,
@@ -100,51 +130,28 @@ export function createAppearanceController(options: AppearanceControllerOptions 
     locale: `${prefix}_locale`,
   }
 
-  const savedTheme = safeGet(storage, keys.theme)
-  const initialTheme: ThemePreference =
-    savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
-      ? savedTheme
-      : (options.defaultTheme ?? 'system')
+  const parseAccent = (raw: string | null): TAccent =>
+    raw && (validAccents as readonly string[]).includes(raw) ? (raw as TAccent) : defaultAccent
 
-  const savedAccent = safeGet(storage, keys.accent)
-  const initialAccent: AccentPreset =
-    savedAccent && (VALID_ACCENTS as readonly string[]).includes(savedAccent)
-      ? (savedAccent as AccentPreset)
-      : (options.defaultAccent ?? 'cobalt')
-
-  const savedSurface = safeGet(storage, keys.surface)
-  const initialSurface: SurfaceMode =
-    savedSurface === 'calibrated' || savedSurface === 'default' ? savedSurface : (options.defaultSurface ?? 'default')
-
-  const savedDensity = safeGet(storage, keys.density)
-  const initialDensity: DensityMode =
-    savedDensity === 'compact' || savedDensity === 'comfortable' || savedDensity === 'spacious'
-      ? savedDensity
-      : (options.defaultDensity ?? 'comfortable')
-
+  const initialTheme = parseThemeValue(safeGet(storage, keys.theme), defaultTheme)
   const savedPageTabs = safeGet(storage, keys.pageTabs)
-  const initialPageTabs = savedPageTabs === null ? (options.defaultPageTabsEnabled ?? true) : savedPageTabs !== 'false'
-
   const savedSidebar = safeGet(storage, keys.sidebar)
-  const initialSidebar = savedSidebar === null ? (options.defaultSidebarCollapsed ?? false) : savedSidebar === 'true'
-
   const savedLocale = safeGet(storage, keys.locale)
-  const initialLocale: WorkbenchUiLocale = savedLocale ?? detectInitialLocale(options.defaultLocale ?? 'en')
 
-  let snapshot: AppearanceControllerSnapshot = {
+  let snapshot: AppearanceControllerSnapshot<TAccent> = {
     theme: initialTheme,
     resolvedTheme: resolveThemePreference(initialTheme),
-    accent: initialAccent,
-    surface: initialSurface,
-    density: initialDensity,
-    pageTabsEnabled: initialPageTabs,
-    sidebarCollapsed: initialSidebar,
-    locale: initialLocale,
+    accent: parseAccent(safeGet(storage, keys.accent)),
+    surface: parseSurfaceValue(safeGet(storage, keys.surface), defaultSurface),
+    density: parseDensityValue(safeGet(storage, keys.density), defaultDensity),
+    pageTabsEnabled: savedPageTabs === null ? defaultPageTabsEnabled : savedPageTabs !== 'false',
+    sidebarCollapsed: savedSidebar === null ? defaultSidebarCollapsed : savedSidebar === 'true',
+    locale: savedLocale ?? detectInitialLocale(defaultLocale),
   }
 
   const listeners = new Set<() => void>()
 
-  const syncToDom = (next: AppearanceControllerSnapshot) => {
+  const syncToDom = (next: AppearanceControllerSnapshot<TAccent>) => {
     if (!syncDom) return
     const el = options.targetElement ?? (typeof document !== 'undefined' ? document.documentElement : null)
     if (!el) return
@@ -158,16 +165,30 @@ export function createAppearanceController(options: AppearanceControllerOptions 
     el.lang = next.locale
   }
 
-  const update = (patch: Partial<AppearanceControllerSnapshot>) => {
-    const nextTheme = patch.theme ?? snapshot.theme
+  const update = (patch: Partial<AppearanceControllerSnapshot<TAccent>>) => {
+    const previous = snapshot
+    const nextTheme = patch.theme ?? previous.theme
     const nextResolved = patch.resolvedTheme ?? resolveThemePreference(nextTheme)
-    snapshot = {
-      ...snapshot,
+    const next: AppearanceControllerSnapshot<TAccent> = {
+      ...previous,
       ...patch,
       theme: nextTheme,
       resolvedTheme: nextResolved,
     }
+    const unchanged =
+      next.theme === previous.theme &&
+      next.resolvedTheme === previous.resolvedTheme &&
+      next.accent === previous.accent &&
+      next.surface === previous.surface &&
+      next.density === previous.density &&
+      next.pageTabsEnabled === previous.pageTabsEnabled &&
+      next.sidebarCollapsed === previous.sidebarCollapsed &&
+      next.locale === previous.locale
+    if (unchanged) return
+
+    snapshot = next
     syncToDom(snapshot)
+    options.onChange?.(snapshot, previous)
     for (const listener of listeners) listener()
   }
 
@@ -189,7 +210,58 @@ export function createAppearanceController(options: AppearanceControllerOptions 
     }
   }
 
-  const controller: AppearanceController = {
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea && storage && event.storageArea !== storage) return
+    if (event.key === null) {
+      const nextTheme = parseThemeValue(safeGet(storage, keys.theme), defaultTheme)
+      update({
+        theme: nextTheme,
+        resolvedTheme: resolveThemePreference(nextTheme),
+        accent: parseAccent(safeGet(storage, keys.accent)),
+        surface: parseSurfaceValue(safeGet(storage, keys.surface), defaultSurface),
+        density: parseDensityValue(safeGet(storage, keys.density), defaultDensity),
+        pageTabsEnabled:
+          safeGet(storage, keys.pageTabs) === null
+            ? defaultPageTabsEnabled
+            : safeGet(storage, keys.pageTabs) !== 'false',
+        sidebarCollapsed:
+          safeGet(storage, keys.sidebar) === null ? defaultSidebarCollapsed : safeGet(storage, keys.sidebar) === 'true',
+        locale: safeGet(storage, keys.locale) ?? detectInitialLocale(defaultLocale),
+      })
+      return
+    }
+    switch (event.key) {
+      case keys.theme: {
+        const nextTheme = parseThemeValue(event.newValue, defaultTheme)
+        update({ theme: nextTheme, resolvedTheme: resolveThemePreference(nextTheme) })
+        break
+      }
+      case keys.accent:
+        update({ accent: parseAccent(event.newValue) })
+        break
+      case keys.surface:
+        update({ surface: parseSurfaceValue(event.newValue, defaultSurface) })
+        break
+      case keys.density:
+        update({ density: parseDensityValue(event.newValue, defaultDensity) })
+        break
+      case keys.pageTabs:
+        update({ pageTabsEnabled: event.newValue === null ? defaultPageTabsEnabled : event.newValue !== 'false' })
+        break
+      case keys.sidebar:
+        update({ sidebarCollapsed: event.newValue === null ? defaultSidebarCollapsed : event.newValue === 'true' })
+        break
+      case keys.locale:
+        update({ locale: event.newValue ?? detectInitialLocale(defaultLocale) })
+        break
+    }
+  }
+
+  if (syncCrossTab && typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage)
+  }
+
+  const controller: AppearanceController<TAccent> = {
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -206,8 +278,9 @@ export function createAppearanceController(options: AppearanceControllerOptions 
       controller.setTheme(next)
     },
     setAccent: (accent) => {
-      safeSet(storage, keys.accent, accent)
-      update({ accent })
+      const resolved = parseAccent(accent)
+      safeSet(storage, keys.accent, resolved)
+      update({ accent: resolved })
     },
     setSurface: (surface) => {
       safeSet(storage, keys.surface, surface)
@@ -245,6 +318,9 @@ export function createAppearanceController(options: AppearanceControllerOptions 
         }
         mql = null
       }
+      if (syncCrossTab && typeof window !== 'undefined') {
+        window.removeEventListener('storage', onStorage)
+      }
     },
   }
 
@@ -254,10 +330,11 @@ export function createAppearanceController(options: AppearanceControllerOptions 
 /**
  * React hook subscribing to an `AppearanceController` instance via `useSyncExternalStore`.
  */
-export function useAppearanceController(controller: AppearanceController): AppearanceControllerSnapshot {
+export function useAppearanceController<TAccent extends string = AccentPreset>(
+  controller: AppearanceController<TAccent>,
+): AppearanceControllerSnapshot<TAccent> {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   useEffect(() => {
-    // Ensure DOM attributes stay synchronized if the component remounts.
     return undefined
   }, [controller])
   return snapshot

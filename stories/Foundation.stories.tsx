@@ -121,9 +121,42 @@ function FoundationShowcase() {
           <p className="text-sm text-[var(--app-fg-muted)]">
             Disables radial gradient washes and enforces strictly achromatic neutral grays for accurate inspection.
           </p>
+          <div
+            data-testid="qa-calibrated-faint-muted"
+            className="rounded-lg bg-[var(--app-surface-muted)] px-3 py-2 text-xs text-[var(--app-fg-faint)]"
+          >
+            Calibrated faint label on muted surface
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Input
+              data-testid="qa-calibrated-input"
+              aria-label="Calibrated control"
+              defaultValue="1.4.11 border probe"
+              className="max-w-[14rem]"
+            />
+            <Switch
+              data-testid="qa-calibrated-switch"
+              checked={false}
+              onCheckedChange={() => {}}
+              aria-label="Unchecked calibrated switch"
+            />
+          </div>
           <div data-testid="qa-calibrated-surface-card" className="app-surface-card p-4 text-sm text-[var(--app-fg)]">
             Calibrated card surface sample
           </div>
+          <AppearanceScope
+            theme="dark"
+            accent="emerald"
+            data-testid="qa-nested-dark-emerald-scope"
+            className="rounded-xl border border-[var(--app-border)] bg-[var(--app-bg)] p-3 text-xs text-[var(--app-fg)]"
+          >
+            <span
+              data-testid="qa-nested-emerald-pill"
+              className="inline-flex rounded-md border border-[var(--app-primary-border)] bg-[var(--app-primary-soft)] px-2 py-1 text-[var(--app-primary-text)]"
+            >
+              Nested Dark Emerald Scope
+            </span>
+          </AppearanceScope>
         </AppearanceScope>
       </div>
     </div>

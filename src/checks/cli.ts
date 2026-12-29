@@ -2,7 +2,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ALL_CHECK_NAMES, runSelectedGovernanceChecks, type CheckName, type GKitChecksConfig } from './index.js'
+import {
+  ALL_CHECK_NAMES,
+  GOVERNANCE_PRESETS,
+  runSelectedGovernanceChecks,
+  type CheckName,
+  type GKitChecksConfig,
+  type GovernancePresetName,
+} from './index.js'
 
 const CHECK_ALIASES: Readonly<Record<string, CheckName>> = {
   'form-validation': 'dialog-feedback',
@@ -39,6 +46,13 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       i += 1
     } else if (arg === '--files-json' && argv[i + 1]) {
       filesJsonPath = path.resolve(argv[i + 1])
+      i += 1
+    } else if (arg === '--preset' && argv[i + 1]) {
+      const presetName = argv[i + 1] as GovernancePresetName
+      if (!(presetName in GOVERNANCE_PRESETS)) {
+        throw new Error(`Unknown preset "${presetName}". Expected one of: pre-build, post-build, all`)
+      }
+      checks.push(...GOVERNANCE_PRESETS[presetName])
       i += 1
     } else if (arg === 'all') {
       checks.push(...ALL_CHECK_NAMES)
@@ -109,6 +123,7 @@ Checks:
   dialog-feedback     Enforce dialog error-state surfacing and form validation feedback visibility
 
 Options:
+  --preset <name>     Check preset: pre-build, post-build, or all
   --root <dir>        Frontend project root (default: cwd)
   --config <path>     Path to JSON config file (default: <root>/gkit.checks.json if present)
   --files-json <path> Path to JSON array of relative file paths to scope checks to

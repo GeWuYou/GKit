@@ -171,6 +171,7 @@ export interface WorkbenchUiMessages {
     collapseSidebar: string
     expandSidebar: string
     commandSearch: string
+    skipToContent: string
   }
   toast: {
     dismiss: string
@@ -207,6 +208,7 @@ export interface WorkbenchUiMessages {
     assetSha256: string
     manualTitle: string
     manualDesc: string
+    reloadNow: string
   }
   conflict: {
     title: string
@@ -227,6 +229,8 @@ export interface WorkbenchUiMessages {
     backdropDark: string
     backdropMid: string
     backdropLight: string
+    backdropWhite: string
+    backdropClay: string
     backdropChecker: string
     pixelMode: string
     smoothMode: string
@@ -253,6 +257,25 @@ export interface WorkbenchUiMessages {
     exitZenMode: string
     resizeHandle: string
     resetSplit: string
+    leftRailLabel: string
+    rightInspectorLabel: string
+  }
+  draft: {
+    toolbarLabel: string
+    undo: string
+    redo: string
+    saved: string
+    unsaved: string
+    conflict: string
+    saving: string
+  }
+  dateRange: {
+    placeholder: string
+    prevMonth: string
+    nextMonth: string
+  }
+  scrubber: {
+    ariaLabel: string
   }
 }
 
@@ -281,6 +304,9 @@ export type WorkbenchUiMessagesOverride = {
   media?: Partial<WorkbenchUiMessages['media']>
   activityQueue?: Partial<WorkbenchUiMessages['activityQueue']>
   workbench?: Partial<WorkbenchUiMessages['workbench']>
+  draft?: Partial<WorkbenchUiMessages['draft']>
+  dateRange?: Partial<WorkbenchUiMessages['dateRange']>
+  scrubber?: Partial<WorkbenchUiMessages['scrubber']>
 }
 
 export function mergeWorkbenchMessages(
@@ -315,6 +341,9 @@ export function mergeWorkbenchMessages(
     media: { ...base.media, ...override.media },
     activityQueue: { ...base.activityQueue, ...override.activityQueue },
     workbench: { ...base.workbench, ...override.workbench },
+    draft: { ...base.draft, ...override.draft },
+    dateRange: { ...base.dateRange, ...override.dateRange },
+    scrubber: { ...base.scrubber, ...override.scrubber },
   }
 }
 

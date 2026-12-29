@@ -167,6 +167,7 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Expand sidebar',
     commandSearch: 'Quick command search',
+    skipToContent: 'Skip to main content',
   },
   toast: {
     dismiss: 'Dismiss notification',
@@ -203,6 +204,7 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     assetSha256: 'SHA-256',
     manualTitle: 'Manual update',
     manualDesc: 'Run the command below in your terminal to update.',
+    reloadNow: 'Reload now',
   },
   conflict: {
     title: 'External changes detected',
@@ -223,6 +225,8 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     backdropDark: 'Dark',
     backdropMid: 'Mid',
     backdropLight: 'Light',
+    backdropWhite: 'White',
+    backdropClay: 'Clay',
     backdropChecker: 'Checker',
     pixelMode: 'Pixel',
     smoothMode: 'Smooth',
@@ -249,5 +253,24 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     exitZenMode: 'Exit Zen mode',
     resizeHandle: 'Resize panel',
     resetSplit: 'Double-click to reset size',
+    leftRailLabel: 'Left rail',
+    rightInspectorLabel: 'Right inspector',
+  },
+  draft: {
+    toolbarLabel: 'Draft actions',
+    undo: 'Undo',
+    redo: 'Redo',
+    saved: 'Saved',
+    unsaved: 'Unsaved changes',
+    conflict: 'Conflict detected',
+    saving: 'Saving...',
+  },
+  dateRange: {
+    placeholder: 'Select date range',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+  },
+  scrubber: {
+    ariaLabel: 'Numeric value',
   },
 }

@@ -3,6 +3,7 @@ export {
   formatDateOnly,
   formatDateTime,
   formatTimeOnly,
+  formatWeekdayLabels,
   isValidTimezone,
   toValidDate,
   type DateInput,

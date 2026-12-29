@@ -68,6 +68,7 @@ jobs:
           bun run format:check
           bun run test
           bun run build
+          bun run governance
 
       - name: Pack deterministic tarball and checksums
         id: pack

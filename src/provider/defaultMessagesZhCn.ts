@@ -167,6 +167,7 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     collapseSidebar: '折叠侧边栏',
     expandSidebar: '展开侧边栏',
     commandSearch: '快捷命令搜索',
+    skipToContent: '跳到主内容',
   },
   toast: {
     dismiss: '关闭通知',
@@ -203,6 +204,7 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     assetSha256: 'SHA-256 校验值',
     manualTitle: '手动更新',
     manualDesc: '请在终端运行以下命令完成更新。',
+    reloadNow: '立即刷新',
   },
   conflict: {
     title: '检测到外部变更',
@@ -223,6 +225,8 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     backdropDark: '深灰',
     backdropMid: '中灰',
     backdropLight: '浅灰',
+    backdropWhite: '纯白',
+    backdropClay: '泥灰',
     backdropChecker: '棋盘格',
     pixelMode: '像素',
     smoothMode: '平滑',
@@ -249,5 +253,24 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     exitZenMode: '退出专注模式',
     resizeHandle: '调整面板尺寸',
     resetSplit: '双击重置尺寸',
+    leftRailLabel: '左侧栏',
+    rightInspectorLabel: '右侧检查器',
+  },
+  draft: {
+    toolbarLabel: '草稿操作',
+    undo: '撤销',
+    redo: '重做',
+    saved: '已保存',
+    unsaved: '有未保存更改',
+    conflict: '检测到冲突',
+    saving: '保存中...',
+  },
+  dateRange: {
+    placeholder: '选择日期范围',
+    prevMonth: '上个月',
+    nextMonth: '下个月',
+  },
+  scrubber: {
+    ariaLabel: '数值',
   },
 }

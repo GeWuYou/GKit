@@ -219,3 +219,12 @@
     transform: translateX(var(--app-marquee-distance, 0px));
   }
 }
+
+@keyframes app-gold-sheen {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

@@ -374,3 +374,18 @@ export function shortcutIdentity(key: string, platform: ShortcutPlatform = short
     })
     .join(' ')
 }
+
+/**
+ * Returns `true` when `target` is an editable form control, contentEditable region,
+ * or ARIA text input role (`textbox`, `searchbox`, `combobox`).
+ */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (target instanceof HTMLElement && target.isContentEditable) return true
+  const editableAttr = target.closest('[contenteditable]')?.getAttribute('contenteditable')
+  if (editableAttr === '' || editableAttr === 'true') return true
+  const role = target.getAttribute('role')
+  return role === 'textbox' || role === 'searchbox' || role === 'combobox'
+}

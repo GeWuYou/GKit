@@ -96,6 +96,8 @@ interface ParsedTokenBuckets {
   darkRootVars: Set<string>
   lightValues: Record<string, string>
   darkValues: Record<string, string>
+  calibratedLightValues: Record<string, string>
+  calibratedDarkValues: Record<string, string>
   allDefinedVars: Set<string>
   accentLightVars: Map<string, Set<string>>
   accentDarkVars: Map<string, Set<string>>
@@ -107,6 +109,8 @@ function createBuckets(): ParsedTokenBuckets {
     darkRootVars: new Set(),
     lightValues: {},
     darkValues: {},
+    calibratedLightValues: {},
+    calibratedDarkValues: {},
     allDefinedVars: new Set(),
     accentLightVars: new Map(),
     accentDarkVars: new Map(),
@@ -162,6 +166,21 @@ function parseTokensIntoBuckets(
           buckets.darkValues[decl.property] = decl.value
         }
       }
+      if (sel === ":root[data-surface='calibrated']" || sel === ':root[data-surface="calibrated"]') {
+        for (const decl of customDecls) {
+          buckets.calibratedLightValues[decl.property] = decl.value
+        }
+      }
+      if (
+        sel === ":root[data-theme='dark'][data-surface='calibrated']" ||
+        sel === ':root[data-theme="dark"][data-surface="calibrated"]' ||
+        sel === ":root.dark[data-surface='calibrated']" ||
+        sel === ':root.dark[data-surface="calibrated"]'
+      ) {
+        for (const decl of customDecls) {
+          buckets.calibratedDarkValues[decl.property] = decl.value
+        }
+      }
 
       const accentMatch = sel.match(/\[data-accent=['"]?([a-z0-9-]+)['"]?\]/)
       if (accentMatch) {
@@ -203,7 +222,7 @@ export function resolveGKitBaseTokensPath(): string | null {
 }
 
 function auditModeContrast(
-  modeLabel: 'light' | 'dark',
+  modeLabel: 'light' | 'dark' | 'light-calibrated' | 'dark-calibrated',
   tokens: Readonly<Record<string, string>>,
   pairs: readonly ContrastAuditPair[],
   fileLabel: string,
@@ -304,6 +323,24 @@ export function checkThemeTokenGovernance(
     const resolvedDark = resolveTokenValues({ ...buckets.lightValues, ...buckets.darkValues })
     auditModeContrast('light', resolvedLight, pairs, contrastFile, violations)
     auditModeContrast('dark', resolvedDark, pairs, contrastFile, violations)
+
+    if (Object.keys(buckets.calibratedLightValues).length > 0) {
+      const resolvedCalLight = resolveTokenValues({
+        ...buckets.lightValues,
+        ...buckets.calibratedLightValues,
+      })
+      auditModeContrast('light-calibrated', resolvedCalLight, pairs, contrastFile, violations)
+    }
+
+    if (Object.keys(buckets.calibratedDarkValues).length > 0) {
+      const resolvedCalDark = resolveTokenValues({
+        ...buckets.lightValues,
+        ...buckets.darkValues,
+        ...buckets.calibratedLightValues,
+        ...buckets.calibratedDarkValues,
+      })
+      auditModeContrast('dark-calibrated', resolvedCalDark, pairs, contrastFile, violations)
+    }
   }
 
   const files = collectScopedFiles(frontendRoot, 'src', {

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { isEditableTarget } from '../platform/shortcuts/keys.js'
+import { useOptionalShortcutRuntime } from '../platform/shortcuts/react.js'
+import { hashDraftValue, stableSerialize } from './draftHash.js'
+import { draftHistoryReducer, type DraftHistoryEntry } from './draftHistoryReducer.js'
+
+export { hashDraftValue, stableSerialize, type DraftHistoryEntry }
 
 export type DraftSyncStatus = 'clean' | 'dirty' | 'conflict'
 
@@ -11,6 +17,8 @@ export interface UseDraftStateOptions<T> {
   historyDebounceMs?: number
   /** Maximum undo/redo history entries retained. Defaults to `50`. */
   maxHistory?: number
+  /** Bind `Mod+Z` (undo) and `Mod+Shift+Z` / `Ctrl+Y` (redo) shortcuts while mounted. Defaults to `false`. */
+  bindShortcuts?: boolean
   /** Optional custom deterministic hash function for content comparison. */
   hashValue?: (value: T) => string
   /** Optional custom deep-clone function. Defaults to `structuredClone`. */
@@ -20,6 +28,8 @@ export interface UseDraftStateOptions<T> {
 export interface DraftUpdateOptions {
   /** Push the pre-edit snapshot onto the undo stack immediately instead of debouncing. */
   immediate?: boolean
+  /** Optional human-readable label recorded on the undo history entry. */
+  label?: string
 }
 
 export interface UseDraftStateResult<T> {
@@ -30,16 +40,22 @@ export interface UseDraftStateResult<T> {
   inTransaction: boolean
   canUndo: boolean
   canRedo: boolean
+  /** Ordered undo history entries (oldest to newest). */
+  history: readonly DraftHistoryEntry<T>[]
+  /** Ordered redo history entries (next redo first). */
+  futureHistory: readonly DraftHistoryEntry<T>[]
   /** Update the draft value (object or functional updater). */
   update: (next: T | ((prev: T) => T), options?: DraftUpdateOptions) => void
   /** Start a pointer/drag transaction; intermediate updates will not push separate undo snapshots. */
   beginTransaction: () => void
   /** Commit the active transaction as a single atomic undo entry if the draft changed. */
-  commitTransaction: () => void
+  commitTransaction: (label?: string) => void
   /** Cancel the active transaction and restore the pre-transaction snapshot. */
   cancelTransaction: () => void
   undo: () => void
   redo: () => void
+  /** Jump directly to a recorded history entry (from `history` or `futureHistory`) by ID. */
+  restoreEntry: (id: string) => void
   clearHistory: () => void
   /** Keep local edits and dismiss the external conflict banner until the next distinct source change. */
   keepLocal: () => void
@@ -47,64 +63,6 @@ export interface UseDraftStateResult<T> {
   reloadSource: () => void
   /** Mark current (or provided) value as saved baseline, clearing dirty & conflict states. */
   markSaved: (saved?: T) => void
-}
-
-/**
- * Produces a deterministic canonical JSON string with sorted object keys so
- * referentially distinct clones with identical content always hash identically.
- */
-export function stableSerialize(value: unknown): string {
-  if (value === null) return 'null'
-  if (value === undefined) return 'undefined'
-  if (typeof value === 'number') {
-    return Number.isNaN(value) ? '"__NaN__"' : Object.is(value, -0) ? '0' : String(value)
-  }
-  if (typeof value === 'boolean' || typeof value === 'string') {
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'bigint') {
-    return JSON.stringify(`${value.toString()}n`)
-  }
-  if (value instanceof Date) {
-    return JSON.stringify(`__Date__:${Number.isNaN(value.getTime()) ? 'Invalid' : value.toISOString()}`)
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableSerialize(item)).join(',')}]`
-  }
-  if (value instanceof Set) {
-    const entries = [...value].map((item) => stableSerialize(item)).sort()
-    return `{"__Set__":[${entries.join(',')}]}`
-  }
-  if (value instanceof Map) {
-    const entries = [...value.entries()].map(([k, v]) => `${stableSerialize(k)}:${stableSerialize(v)}`).sort()
-    return `{"__Map__":{${entries.join(',')}}}`
-  }
-  if (typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    const keys = Object.keys(record).sort()
-    const parts: string[] = []
-    for (const key of keys) {
-      if (record[key] === undefined) continue
-      parts.push(`${JSON.stringify(key)}:${stableSerialize(record[key])}`)
-    }
-    return `{${parts.join(',')}}`
-  }
-  return JSON.stringify(String(value))
-}
-
-/** Fast deterministic FNV-1a 64-bit-ish dual-lane hash over canonical serialization. */
-export function hashDraftValue(value: unknown): string {
-  const serialized = stableSerialize(value)
-  let h1 = 0x811c9dc5
-  let h2 = 0x01000193
-  for (let i = 0; i < serialized.length; i += 1) {
-    const code = serialized.charCodeAt(i)
-    h1 ^= code
-    h1 = Math.imul(h1, 0x01000193)
-    h2 ^= code + ((i + 1) & 0xff)
-    h2 = Math.imul(h2, 0x85ebca6b)
-  }
-  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}:${serialized.length}`
 }
 
 function defaultClone<T>(value: T): T {
@@ -115,13 +73,15 @@ function defaultClone<T>(value: T): T {
  * Generic draft-state controller with:
  * - Deterministic content-hash conflict FSM (referential re-fetches with identical content never false-trigger conflict).
  * - Atomic pointer-commit transactions (`beginTransaction` / `commitTransaction` / `cancelTransaction`).
- * - Debounced Undo/Redo history stack (`undo` / `redo` / `clearHistory`).
+ * - StrictMode-safe atomic Undo/Redo history stack (`undo` / `redo` / `restoreEntry` / `clearHistory`)
+ *   with metadata (`id`, `label`, `timestamp`, `snapshot`) and optional `bindShortcuts`.
  */
 export function useDraftState<T>({
   source,
   resourceKey = '__default__',
   historyDebounceMs = 300,
   maxHistory = 50,
+  bindShortcuts = false,
   hashValue = hashDraftValue,
   cloneValue = defaultClone,
 }: UseDraftStateOptions<T>): UseDraftStateResult<T> {
@@ -129,16 +89,20 @@ export function useDraftState<T>({
   cloneRef.current = cloneValue
   const hashRef = useRef(hashValue)
   hashRef.current = hashValue
+  const shortcutRuntime = useOptionalShortcutRuntime()
+  const instanceId = useId()
 
   const sourceHash = useMemo(() => (source === null || source === undefined ? null : hashRef.current(source)), [source])
 
-  const [draft, setDraft] = useState<T | null>(() =>
-    source === null || source === undefined ? null : cloneRef.current(source),
-  )
+  const [historyState, dispatch] = useReducer(draftHistoryReducer<T>, source, (initialSource) => ({
+    draft: initialSource === null || initialSource === undefined ? null : cloneRef.current(initialSource),
+    past: [],
+    future: [],
+  }))
+  const { draft, past, future } = historyState
+
   const [baselineHash, setBaselineHash] = useState<string | null>(sourceHash)
   const [hasConflict, setHasConflict] = useState(false)
-  const [past, setPast] = useState<T[]>([])
-  const [future, setFuture] = useState<T[]>([])
   const [inTransaction, setInTransaction] = useState(false)
 
   const draftRef = useRef<T | null>(draft)
@@ -147,14 +111,28 @@ export function useDraftState<T>({
   baselineHashRef.current = baselineHash
   const lastResourceKeyRef = useRef(resourceKey)
   const lastSeenSourceHashRef = useRef<string | null>(sourceHash)
+  const entrySeqRef = useRef(0)
 
-  // Pending debounced snapshot before a burst of rapid edits
-  const pendingSnapshotRef = useRef<T | null>(null)
+  const pendingEntryRef = useRef<DraftHistoryEntry<T> | null>(null)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Transaction snapshot taken on beginTransaction()
   const transactionStartRef = useRef<T | null>(null)
   const inTransactionRef = useRef(false)
   inTransactionRef.current = inTransaction
+
+  const nextEntryId = useCallback(() => {
+    entrySeqRef.current += 1
+    return `draft-entry-${entrySeqRef.current}`
+  }, [])
+
+  const makeEntry = useCallback(
+    (snapshot: T, label?: string): DraftHistoryEntry<T> => ({
+      id: nextEntryId(),
+      label,
+      timestamp: Date.now(),
+      snapshot: cloneRef.current(snapshot),
+    }),
+    [nextEntryId],
+  )
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -163,26 +141,17 @@ export function useDraftState<T>({
     }
   }, [])
 
-  const pushPastSnapshot = useCallback(
-    (snapshot: T) => {
-      const limit = Math.max(1, maxHistory)
-      setPast((prev) => [...prev.slice(-(limit - 1)), cloneRef.current(snapshot)])
-      setFuture([])
-    },
-    [maxHistory],
-  )
-
   const flushPendingSnapshot = useCallback(() => {
     clearDebounceTimer()
-    const pending = pendingSnapshotRef.current
+    const pending = pendingEntryRef.current
     if (pending !== null) {
-      pendingSnapshotRef.current = null
+      pendingEntryRef.current = null
       const current = draftRef.current
-      if (current !== null && hashRef.current(pending) !== hashRef.current(current)) {
-        pushPastSnapshot(pending)
+      if (current !== null && hashRef.current(pending.snapshot) !== hashRef.current(current)) {
+        dispatch({ type: 'PUSH_PAST', entry: pending, maxHistory })
       }
     }
-  }, [clearDebounceTimer, pushPastSnapshot])
+  }, [clearDebounceTimer, maxHistory])
 
   useEffect(() => () => clearDebounceTimer(), [clearDebounceTimer])
 
@@ -191,7 +160,6 @@ export function useDraftState<T>({
   const isDirtyRef = useRef(isDirty)
   isDirtyRef.current = isDirty
 
-  // Synchronize incoming source changes via deterministic content hash
   useEffect(() => {
     const resourceChanged = lastResourceKeyRef.current !== resourceKey
     lastResourceKeyRef.current = resourceKey
@@ -199,14 +167,12 @@ export function useDraftState<T>({
     if (source === null || source === undefined) {
       if (resourceChanged || lastSeenSourceHashRef.current !== null) {
         clearDebounceTimer()
-        pendingSnapshotRef.current = null
+        pendingEntryRef.current = null
         transactionStartRef.current = null
         setInTransaction(false)
-        setDraft(null)
+        dispatch({ type: 'RESET', draft: null })
         setBaselineHash(null)
         setHasConflict(false)
-        setPast([])
-        setFuture([])
         draftRef.current = null
         baselineHashRef.current = null
         lastSeenSourceHashRef.current = null
@@ -222,7 +188,6 @@ export function useDraftState<T>({
     lastSeenSourceHashRef.current = nextSourceHash
 
     if (!resourceChanged && baselineHashRef.current !== null && isDirtyRef.current) {
-      // Real external content change while local draft is dirty -> enter conflict state
       if (nextSourceHash !== baselineHashRef.current) {
         setHasConflict(true)
       }
@@ -230,17 +195,15 @@ export function useDraftState<T>({
     }
 
     clearDebounceTimer()
-    pendingSnapshotRef.current = null
+    pendingEntryRef.current = null
     transactionStartRef.current = null
     setInTransaction(false)
     const cloned = cloneRef.current(source)
-    setDraft(cloned)
     draftRef.current = cloned
+    dispatch({ type: 'RESET', draft: cloned })
     setBaselineHash(nextSourceHash)
     baselineHashRef.current = nextSourceHash
     setHasConflict(false)
-    setPast([])
-    setFuture([])
   }, [source, sourceHash, resourceKey, clearDebounceTimer])
 
   const update = useCallback(
@@ -253,36 +216,42 @@ export function useDraftState<T>({
       const nextH = hashRef.current(resolved)
       if (currentH === nextH) return
 
+      const clonedNext = cloneRef.current(resolved)
+      draftRef.current = clonedNext
+
       if (!inTransactionRef.current) {
         if (options?.immediate || historyDebounceMs <= 0) {
           flushPendingSnapshot()
-          pushPastSnapshot(current)
-        } else {
-          if (pendingSnapshotRef.current === null) {
-            pendingSnapshotRef.current = cloneRef.current(current)
-          }
-          clearDebounceTimer()
-          debounceTimerRef.current = setTimeout(() => {
-            debounceTimerRef.current = null
-            const snap = pendingSnapshotRef.current
-            pendingSnapshotRef.current = null
-            if (
-              snap !== null &&
-              draftRef.current !== null &&
-              hashRef.current(snap) !== hashRef.current(draftRef.current)
-            ) {
-              pushPastSnapshot(snap)
-            }
-          }, historyDebounceMs)
-          setFuture([])
+          const entry = makeEntry(current, options?.label)
+          dispatch({ type: 'SET_DRAFT', draft: clonedNext, pushPast: entry, clearFuture: true, maxHistory })
+          return
         }
+
+        if (pendingEntryRef.current === null) {
+          pendingEntryRef.current = makeEntry(current, options?.label)
+        } else if (options?.label !== undefined) {
+          pendingEntryRef.current = { ...pendingEntryRef.current, label: options.label }
+        }
+        clearDebounceTimer()
+        debounceTimerRef.current = setTimeout(() => {
+          debounceTimerRef.current = null
+          const snap = pendingEntryRef.current
+          pendingEntryRef.current = null
+          if (
+            snap !== null &&
+            draftRef.current !== null &&
+            hashRef.current(snap.snapshot) !== hashRef.current(draftRef.current)
+          ) {
+            dispatch({ type: 'PUSH_PAST', entry: snap, maxHistory })
+          }
+        }, historyDebounceMs)
+        dispatch({ type: 'SET_DRAFT', draft: clonedNext, clearFuture: true, maxHistory })
+        return
       }
 
-      const clonedNext = cloneRef.current(resolved)
-      draftRef.current = clonedNext
-      setDraft(clonedNext)
+      dispatch({ type: 'SET_DRAFT', draft: clonedNext, maxHistory })
     },
-    [clearDebounceTimer, flushPendingSnapshot, historyDebounceMs, pushPastSnapshot],
+    [clearDebounceTimer, flushPendingSnapshot, historyDebounceMs, makeEntry, maxHistory],
   )
 
   const beginTransaction = useCallback(() => {
@@ -293,18 +262,21 @@ export function useDraftState<T>({
     setInTransaction(true)
   }, [flushPendingSnapshot])
 
-  const commitTransaction = useCallback(() => {
-    if (!inTransactionRef.current) return
-    const startSnap = transactionStartRef.current
-    transactionStartRef.current = null
-    inTransactionRef.current = false
-    setInTransaction(false)
-    if (startSnap !== null && draftRef.current !== null) {
-      if (hashRef.current(startSnap) !== hashRef.current(draftRef.current)) {
-        pushPastSnapshot(startSnap)
+  const commitTransaction = useCallback(
+    (label?: string) => {
+      if (!inTransactionRef.current) return
+      const startSnap = transactionStartRef.current
+      transactionStartRef.current = null
+      inTransactionRef.current = false
+      setInTransaction(false)
+      if (startSnap !== null && draftRef.current !== null) {
+        if (hashRef.current(startSnap) !== hashRef.current(draftRef.current)) {
+          dispatch({ type: 'PUSH_PAST', entry: makeEntry(startSnap, label), maxHistory })
+        }
       }
-    }
-  }, [pushPastSnapshot])
+    },
+    [makeEntry, maxHistory],
+  )
 
   const cancelTransaction = useCallback(() => {
     if (!inTransactionRef.current) return
@@ -315,61 +287,58 @@ export function useDraftState<T>({
     if (startSnap !== null) {
       const restored = cloneRef.current(startSnap)
       draftRef.current = restored
-      setDraft(restored)
+      dispatch({ type: 'SET_DRAFT', draft: restored, maxHistory })
     }
-  }, [])
+  }, [maxHistory])
 
   const undo = useCallback(() => {
-    const current = draftRef.current
-    if (current === null) return
-
+    if (draftRef.current === null) return
     clearDebounceTimer()
-    if (pendingSnapshotRef.current !== null) {
-      const pending = pendingSnapshotRef.current
-      pendingSnapshotRef.current = null
-      if (hashRef.current(pending) !== hashRef.current(current)) {
-        const limit = Math.max(1, maxHistory)
-        setFuture((prev) => [cloneRef.current(current), ...prev.slice(0, limit - 1)])
-        const restored = cloneRef.current(pending)
-        draftRef.current = restored
-        setDraft(restored)
-        return
-      }
-    }
-
-    setPast((prevPast) => {
-      if (prevPast.length === 0) return prevPast
-      const previous = prevPast[prevPast.length - 1]!
-      const limit = Math.max(1, maxHistory)
-      setFuture((prevFuture) => [cloneRef.current(current), ...prevFuture.slice(0, limit - 1)])
-      const restored = cloneRef.current(previous)
-      draftRef.current = restored
-      setDraft(restored)
-      return prevPast.slice(0, -1)
+    const pendingEntry = pendingEntryRef.current
+    pendingEntryRef.current = null
+    dispatch({
+      type: 'UNDO',
+      pendingEntry,
+      currentEntryId: nextEntryId(),
+      timestamp: Date.now(),
+      maxHistory,
+      clone: cloneRef.current,
+      hash: hashRef.current,
     })
-  }, [clearDebounceTimer, maxHistory])
+  }, [clearDebounceTimer, maxHistory, nextEntryId])
 
   const redo = useCallback(() => {
-    const current = draftRef.current
-    if (current === null) return
+    if (draftRef.current === null) return
     flushPendingSnapshot()
-    setFuture((prevFuture) => {
-      if (prevFuture.length === 0) return prevFuture
-      const [nextSnap, ...rest] = prevFuture
-      const limit = Math.max(1, maxHistory)
-      setPast((prevPast) => [...prevPast.slice(-(limit - 1)), cloneRef.current(current)])
-      const restored = cloneRef.current(nextSnap!)
-      draftRef.current = restored
-      setDraft(restored)
-      return rest
+    dispatch({
+      type: 'REDO',
+      currentEntryId: nextEntryId(),
+      timestamp: Date.now(),
+      maxHistory,
+      clone: cloneRef.current,
     })
-  }, [flushPendingSnapshot, maxHistory])
+  }, [flushPendingSnapshot, maxHistory, nextEntryId])
+
+  const restoreEntry = useCallback(
+    (entryId: string) => {
+      if (draftRef.current === null) return
+      flushPendingSnapshot()
+      dispatch({
+        type: 'RESTORE_ENTRY',
+        entryId,
+        currentEntryId: nextEntryId(),
+        timestamp: Date.now(),
+        maxHistory,
+        clone: cloneRef.current,
+      })
+    },
+    [flushPendingSnapshot, maxHistory, nextEntryId],
+  )
 
   const clearHistory = useCallback(() => {
     clearDebounceTimer()
-    pendingSnapshotRef.current = null
-    setPast([])
-    setFuture([])
+    pendingEntryRef.current = null
+    dispatch({ type: 'CLEAR_HISTORY' })
   }, [clearDebounceTimer])
 
   const keepLocal = useCallback(() => {
@@ -379,7 +348,7 @@ export function useDraftState<T>({
   const reloadSource = useCallback(() => {
     if (source === null || source === undefined) return
     clearDebounceTimer()
-    pendingSnapshotRef.current = null
+    pendingEntryRef.current = null
     transactionStartRef.current = null
     inTransactionRef.current = false
     setInTransaction(false)
@@ -388,11 +357,9 @@ export function useDraftState<T>({
     draftRef.current = cloned
     baselineHashRef.current = nextHash
     lastSeenSourceHashRef.current = nextHash
-    setDraft(cloned)
+    dispatch({ type: 'RESET', draft: cloned })
     setBaselineHash(nextHash)
     setHasConflict(false)
-    setPast([])
-    setFuture([])
   }, [source, clearDebounceTimer])
 
   const markSaved = useCallback(
@@ -400,7 +367,7 @@ export function useDraftState<T>({
       const target = saved !== undefined ? saved : draftRef.current
       if (target === null || target === undefined) return
       clearDebounceTimer()
-      pendingSnapshotRef.current = null
+      pendingEntryRef.current = null
       transactionStartRef.current = null
       inTransactionRef.current = false
       setInTransaction(false)
@@ -409,16 +376,67 @@ export function useDraftState<T>({
       draftRef.current = cloned
       baselineHashRef.current = nextHash
       lastSeenSourceHashRef.current = nextHash
-      setDraft(cloned)
+      dispatch({ type: 'SET_DRAFT', draft: cloned, maxHistory })
       setBaselineHash(nextHash)
       setHasConflict(false)
     },
-    [clearDebounceTimer],
+    [clearDebounceTimer, maxHistory],
   )
 
-  const canUndo = past.length > 0 || pendingSnapshotRef.current !== null
+  const canUndo = past.length > 0 || pendingEntryRef.current !== null
   const canRedo = future.length > 0
   const status: DraftSyncStatus = hasConflict ? 'conflict' : isDirty ? 'dirty' : 'clean'
+
+  const actionsRef = useRef({ undo, redo, canUndo, canRedo })
+  actionsRef.current = { undo, redo, canUndo, canRedo }
+
+  useEffect(() => {
+    if (!bindShortcuts) return
+    if (shortcutRuntime) {
+      const undoId = `draft.undo.${instanceId}`
+      const redoId = `draft.redo.${instanceId}`
+      return shortcutRuntime.register(
+        { id: `draft-shortcuts-${instanceId}`, kind: 'page', active: () => true },
+        [
+          {
+            id: undoId,
+            label: 'Undo',
+            canExecute: () => actionsRef.current.canUndo,
+            execute: () => actionsRef.current.undo(),
+          },
+          {
+            id: redoId,
+            label: 'Redo',
+            canExecute: () => actionsRef.current.canRedo,
+            execute: () => actionsRef.current.redo(),
+          },
+        ],
+        [
+          { command: undoId, keys: ['Mod+Z'], category: 'action' },
+          { command: redoId, keys: ['Mod+Shift+Z', 'Ctrl+Y'], category: 'action' },
+        ],
+      )
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isEditableTarget(event.target)) return
+      const mod = event.metaKey || event.ctrlKey
+      if (!mod || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey && actionsRef.current.canUndo) {
+        event.preventDefault()
+        actionsRef.current.undo()
+      } else if (
+        ((key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.metaKey)) &&
+        actionsRef.current.canRedo
+      ) {
+        event.preventDefault()
+        actionsRef.current.redo()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [bindShortcuts, instanceId, shortcutRuntime])
 
   return {
     draft,
@@ -428,12 +446,15 @@ export function useDraftState<T>({
     inTransaction,
     canUndo,
     canRedo,
+    history: past,
+    futureHistory: future,
     update,
     beginTransaction,
     commitTransaction,
     cancelTransaction,
     undo,
     redo,
+    restoreEntry,
     clearHistory,
     keepLocal,
     reloadSource,

@@ -1,16 +1,28 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Maximize2, Minimize2, PanelLeft, PanelRight } from 'lucide-react'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { cn } from '../../lib/cn.js'
+import { useEscapeCommand } from '../../platform/shortcuts/react.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppActionTooltip } from '../ui/AppActionTooltip.js'
 import { Button } from '../ui/Button.js'
 import { ResizableSplitPane } from '../ui/ResizableSplitPane.js'
 
+export interface SplitWorkbenchHeaderControls {
+  leftOpen: boolean
+  rightOpen: boolean
+  zen: boolean
+  toggleLeft: () => void
+  toggleRight: () => void
+  toggleZen: () => void
+}
+
 export interface AppSplitWorkbenchShellProps {
   /** Optional custom header replacing the built-in title/chrome bar (hidden in Zen mode). */
   header?: ReactNode
-  /** Built-in header title when `header` is not provided. */
+  /** Optional render-prop header receiving live rail/zen toggle controls (takes precedence over `header`). */
+  renderHeader?: (controls: SplitWorkbenchHeaderControls) => ReactNode
+  /** Built-in header title when neither `renderHeader` nor `header` is provided. */
   title?: ReactNode
   /** Extra actions rendered in the built-in header alongside rail & Zen toggles. */
   headerActions?: ReactNode
@@ -22,6 +34,12 @@ export interface AppSplitWorkbenchShellProps {
   rightInspector?: ReactNode
   /** Viewport-locked center stage content. */
   children: ReactNode
+  /** Stage landmark element tag. Pass `'div'` when nested inside `<AppWorkbenchShell>`. Defaults to `'main'`. */
+  mainElement?: 'main' | 'div'
+  /** Accessible `aria-label` for the left `<aside>` rail landmark. */
+  leftLabel?: string
+  /** Accessible `aria-label` for the right `<aside>` inspector landmark. */
+  rightLabel?: string
   defaultLeftSize?: number
   minLeftSize?: number
   maxLeftSize?: number
@@ -52,16 +70,21 @@ export interface AppSplitWorkbenchShellProps {
 /**
  * Pro split-pane workbench shell with collapsible/resizable left rail and right inspector,
  * viewport-locked center stage (`min-h-0 overflow-hidden`), Zen mode with Escape exit,
- * responsive narrow-viewport auto-collapse, and optional `localStorage` split persistence.
+ * responsive narrow-viewport auto-collapse, unique `<aside>` landmark labels,
+ * optional `renderHeader` controls, and optional `localStorage` split persistence.
  */
 export function AppSplitWorkbenchShell({
   header,
+  renderHeader,
   title,
   headerActions,
   toolbar,
   leftRail,
   rightInspector,
   children,
+  mainElement = 'main',
+  leftLabel,
+  rightLabel,
   defaultLeftSize = 260,
   minLeftSize = 180,
   maxLeftSize = 480,
@@ -96,8 +119,10 @@ export function AppSplitWorkbenchShell({
 
   const isZen = controlledZenMode ?? uncontrolledZenMode
 
-  const isLeftOpen = isDesktop ? (controlledLeftOpen ?? uncontrolledLeftOpen) : narrowLeftOpen
-  const isRightOpen = isDesktop ? (controlledRightOpen ?? uncontrolledRightOpen) : narrowRightOpen
+  const isLeftOpen =
+    controlledLeftOpen !== undefined ? controlledLeftOpen : isDesktop ? uncontrolledLeftOpen : narrowLeftOpen
+  const isRightOpen =
+    controlledRightOpen !== undefined ? controlledRightOpen : isDesktop ? uncontrolledRightOpen : narrowRightOpen
 
   const setZen = useCallback(
     (next: boolean) => {
@@ -109,44 +134,57 @@ export function AppSplitWorkbenchShell({
     [controlledZenMode, onZenModeChange],
   )
 
+  const toggleZen = useCallback(() => {
+    setZen(!isZen)
+  }, [isZen, setZen])
+
   const toggleLeft = useCallback(() => {
-    if (isDesktop) {
-      const next = !(controlledLeftOpen ?? uncontrolledLeftOpen)
-      if (controlledLeftOpen === undefined) setUncontrolledLeftOpen(next)
-      onLeftOpenChange?.(next)
-    } else {
-      setNarrowLeftOpen((prev) => !prev)
+    const next = !isLeftOpen
+    if (controlledLeftOpen === undefined) {
+      if (isDesktop) setUncontrolledLeftOpen(next)
+      else setNarrowLeftOpen(next)
     }
-  }, [controlledLeftOpen, isDesktop, onLeftOpenChange, uncontrolledLeftOpen])
+    onLeftOpenChange?.(next)
+  }, [controlledLeftOpen, isDesktop, isLeftOpen, onLeftOpenChange])
 
   const toggleRight = useCallback(() => {
-    if (isDesktop) {
-      const next = !(controlledRightOpen ?? uncontrolledRightOpen)
-      if (controlledRightOpen === undefined) setUncontrolledRightOpen(next)
-      onRightOpenChange?.(next)
-    } else {
-      setNarrowRightOpen((prev) => !prev)
+    const next = !isRightOpen
+    if (controlledRightOpen === undefined) {
+      if (isDesktop) setUncontrolledRightOpen(next)
+      else setNarrowRightOpen(next)
     }
-  }, [controlledRightOpen, isDesktop, onRightOpenChange, uncontrolledRightOpen])
+    onRightOpenChange?.(next)
+  }, [controlledRightOpen, isDesktop, isRightOpen, onRightOpenChange])
 
-  useEffect(() => {
-    if (!enableZenMode || !isZen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.preventDefault()
-        setZen(false)
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [enableZenMode, isZen, setZen])
+  useEscapeCommand({
+    id: 'split-workbench.exit-zen',
+    label: messages.workbench.exitZenMode,
+    scopeKind: 'page',
+    enabled: enableZenMode && isZen,
+    allowInput: true,
+    onEscape: () => setZen(false),
+  })
+
+  const headerControls = useMemo<SplitWorkbenchHeaderControls>(
+    () => ({
+      leftOpen: isLeftOpen,
+      rightOpen: isRightOpen,
+      zen: isZen,
+      toggleLeft,
+      toggleRight,
+      toggleZen,
+    }),
+    [isLeftOpen, isRightOpen, isZen, toggleLeft, toggleRight, toggleZen],
+  )
 
   const hasLeft = leftRail !== undefined && leftRail !== null
   const hasRight = rightInspector !== undefined && rightInspector !== null
-  const showBuiltInHeader = !header && (title || headerActions || hasLeft || hasRight || enableZenMode)
+  const hasCustomHeader = Boolean(renderHeader || header)
+  const showBuiltInHeader = !hasCustomHeader && (title || headerActions || hasLeft || hasRight || enableZenMode)
 
+  const StageTag = mainElement
   const stageElement = (
-    <main
+    <StageTag
       data-slot="workbench-stage"
       className={cn(
         'relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--app-bg)]',
@@ -171,7 +209,7 @@ export function AppSplitWorkbenchShell({
           </AppActionTooltip>
         </div>
       )}
-    </main>
+    </StageTag>
   )
 
   const centerWithRight =
@@ -188,6 +226,7 @@ export function AppSplitWorkbenchShell({
         primary={stageElement}
         secondary={
           <aside
+            aria-label={rightLabel ?? messages.workbench.rightInspectorLabel}
             data-slot="workbench-right-inspector"
             className={cn(
               'flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden border-l border-[var(--app-border)] bg-[var(--app-surface)]',
@@ -215,6 +254,7 @@ export function AppSplitWorkbenchShell({
         storageKey={storageKey ? `${storageKey}:left` : undefined}
         primary={
           <aside
+            aria-label={leftLabel ?? messages.workbench.leftRailLabel}
             data-slot="workbench-left-rail"
             className={cn(
               'flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden border-r border-[var(--app-border)] bg-[var(--app-surface)]',
@@ -239,7 +279,7 @@ export function AppSplitWorkbenchShell({
         className,
       )}
     >
-      {!isZen && header}
+      {!isZen && (renderHeader ? renderHeader(headerControls) : header)}
 
       {!isZen && showBuiltInHeader && (
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--app-border)] bg-[var(--app-header-bg)] px-3 backdrop-blur-sm">

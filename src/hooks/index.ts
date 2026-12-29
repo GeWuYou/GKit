@@ -30,9 +30,17 @@ export {
   type VersionPollResponse,
 } from './useVersionArrivalPoll.js'
 export {
+  useReleaseUpdateController,
+  type ReleaseApplyResult,
+  type ReleaseCheckResult,
+  type UseReleaseUpdateControllerOptions,
+  type UseReleaseUpdateControllerResult,
+} from './useReleaseUpdateController.js'
+export {
   hashDraftValue,
   stableSerialize,
   useDraftState,
+  type DraftHistoryEntry,
   type DraftSyncStatus,
   type DraftUpdateOptions,
   type UseDraftStateOptions,

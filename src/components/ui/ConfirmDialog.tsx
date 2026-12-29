@@ -1,10 +1,30 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { useShortcutBoundary } from '../../platform/shortcuts/react.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
+import { AppCheckbox } from './AppCheckbox.js'
+import { AppScrollArea } from './AppScrollArea.js'
 import { Button } from './Button.js'
+import { Label, Textarea } from './Controls.js'
+
+export interface ConfirmReasonField {
+  label: string
+  placeholder?: string
+  required?: boolean
+  minLength?: number
+}
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -19,14 +39,22 @@ export interface ConfirmDialogProps {
   dismissible?: boolean
   /** Show top-right close button when not loading. Defaults to `false`. */
   showClose?: boolean
-  onConfirm: () => void
+  /** Optional structured reason textarea rendered inside the confirmation body. */
+  reasonField?: ConfirmReasonField
+  /** Optional checkbox acknowledgement required before confirming. */
+  acknowledgeLabel?: string
+  /** Optional extra body content rendered inside the scrollable dialog region. */
+  children?: ReactNode
+  onConfirm: (reason?: string) => void
   onCancel?: () => void
   className?: string
 }
 
 /**
  * Accessible confirmation dialog built on `@radix-ui/react-alert-dialog`.
- * Automatically suppresses Escape dismissal and hides/disables close actions while `loading={true}`.
+ * Automatically suppresses Escape dismissal and hides/disables close actions while `loading={true}`,
+ * wraps long body content in `<AppScrollArea>`, renders block-safe descriptions, and optionally
+ * gates confirmation on a reason field or acknowledgement checkbox.
  */
 export function ConfirmDialog({
   open,
@@ -39,12 +67,27 @@ export function ConfirmDialog({
   loading = false,
   dismissible = true,
   showClose = false,
+  reasonField,
+  acknowledgeLabel,
+  children,
   onConfirm,
   onCancel,
   className,
 }: ConfirmDialogProps) {
   const { messages } = useWorkbenchUi()
   const canDismiss = dismissible && !loading
+  const reasonInputId = useId()
+  const acknowledgeId = useId()
+
+  const [reason, setReason] = useState('')
+  const [acknowledged, setAcknowledged] = useState(false)
+
+  useEffect(() => {
+    if (!open) {
+      setReason('')
+      setAcknowledged(false)
+    }
+  }, [open])
 
   useShortcutBoundary({ id: 'confirm-dialog', active: open, blocking: true })
 
@@ -53,6 +96,12 @@ export function ConfirmDialog({
     if (!next) onCancel?.()
     onOpenChange(next)
   }
+
+  const trimmedReason = reason.trim()
+  const requiredMinLength = reasonField ? Math.max(reasonField.required ? 1 : 0, reasonField.minLength ?? 0) : 0
+  const reasonValid = !reasonField || requiredMinLength === 0 || trimmedReason.length >= requiredMinLength
+  const ackValid = !acknowledgeLabel || acknowledged
+  const confirmDisabled = loading || !reasonValid || !ackValid
 
   return (
     <AlertDialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
@@ -72,22 +121,57 @@ export function ConfirmDialog({
               <button
                 type="button"
                 aria-label={messages.common.close}
-                onClick={() => onCancel?.()}
                 className="absolute right-3 top-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </AlertDialogPrimitive.Cancel>
           )}
-          <div className={cn('space-y-1.5', showClose && canDismiss && 'pr-8')}>
+          <div className={cn('shrink-0', showClose && canDismiss && 'pr-8')}>
             <AlertDialogPrimitive.Title className="text-lg font-semibold tracking-tight text-[var(--app-fg)]">
               {title}
             </AlertDialogPrimitive.Title>
-            <AlertDialogPrimitive.Description className="text-sm text-[var(--app-fg-muted)] leading-relaxed">
-              {description}
-            </AlertDialogPrimitive.Description>
           </div>
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
+          <AppScrollArea className="mt-2 min-h-0 flex-1" viewportClassName="pr-1">
+            <div className="space-y-3">
+              <AlertDialogPrimitive.Description asChild>
+                <div className="text-sm text-[var(--app-fg-muted)] leading-relaxed">{description}</div>
+              </AlertDialogPrimitive.Description>
+
+              {children}
+
+              {reasonField && (
+                <div className="space-y-1.5 pt-1">
+                  <Label htmlFor={reasonInputId}>{reasonField.label}</Label>
+                  <Textarea
+                    id={reasonInputId}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder={reasonField.placeholder}
+                    disabled={loading}
+                    rows={3}
+                  />
+                </div>
+              )}
+
+              {acknowledgeLabel && (
+                <label
+                  htmlFor={acknowledgeId}
+                  className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-muted)]/60 px-3 py-2.5 text-xs text-[var(--app-fg)]"
+                >
+                  <AppCheckbox
+                    id={acknowledgeId}
+                    checked={acknowledged}
+                    onCheckedChange={setAcknowledged}
+                    disabled={loading}
+                    className="mt-0.5"
+                  />
+                  <span className="leading-snug">{acknowledgeLabel}</span>
+                </label>
+              )}
+            </div>
+          </AppScrollArea>
+          <div className="mt-5 flex shrink-0 flex-wrap items-center justify-end gap-2.5">
             <Button
               type="button"
               variant="outline"
@@ -100,7 +184,12 @@ export function ConfirmDialog({
             >
               {cancelLabel ?? messages.common.cancel}
             </Button>
-            <Button type="button" variant={danger ? 'dangerSolid' : 'default'} disabled={loading} onClick={onConfirm}>
+            <Button
+              type="button"
+              variant={danger ? 'dangerSolid' : 'default'}
+              disabled={confirmDisabled}
+              onClick={() => onConfirm(reasonField ? trimmedReason : undefined)}
+            >
               {confirmLabel ?? messages.common.confirm}
             </Button>
           </div>
@@ -117,6 +206,12 @@ export interface ConfirmOptions {
   cancelLabel?: string
   danger?: boolean
   dismissible?: boolean
+  showClose?: boolean
+  reasonField?: ConfirmReasonField
+  acknowledgeLabel?: string
+  children?: ReactNode
+  /** Optional callback receiving the entered reason (if `reasonField` was provided) upon confirmation. */
+  onConfirm?: (reason?: string) => void
 }
 
 interface QueuedConfirm {
@@ -135,29 +230,45 @@ export interface ConfirmDialogProviderProps {
 
 /**
  * FIFO imperative confirmation host. Mount once near the app root and invoke `useConfirm()`.
+ * Settles promises outside React state updaters (StrictMode-safe) and resolves pending prompts as `false` on unmount.
  */
 export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) {
   const [queue, setQueue] = useState<QueuedConfirm[]>([])
+  const queueRef = useRef<QueuedConfirm[]>([])
   const idCounterRef = useRef(0)
 
   const confirm = useCallback<ConfirmFn>((options) => {
     return new Promise<boolean>((resolve) => {
       idCounterRef.current += 1
       const entry: QueuedConfirm = { id: idCounterRef.current, options, resolve }
-      setQueue((prev) => [...prev, entry])
+      queueRef.current = [...queueRef.current, entry]
+      setQueue(queueRef.current)
     })
+  }, [])
+
+  const settleEntry = useCallback((id: number, accepted: boolean, reason?: string) => {
+    const idx = queueRef.current.findIndex((item) => item.id === id)
+    if (idx === -1) return
+    const [entry] = queueRef.current.splice(idx, 1)
+    queueRef.current = [...queueRef.current]
+    setQueue(queueRef.current)
+    if (accepted) {
+      entry!.options.onConfirm?.(reason)
+    }
+    entry!.resolve(accepted)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      const pending = queueRef.current
+      queueRef.current = []
+      for (const item of pending) {
+        item.resolve(false)
+      }
+    }
   }, [])
 
   const current = queue[0] ?? null
-
-  const settleCurrent = useCallback((accepted: boolean) => {
-    setQueue((prev) => {
-      const [head, ...rest] = prev
-      if (head) head.resolve(accepted)
-      return rest
-    })
-  }, [])
-
   const contextValue = useMemo(() => confirm, [confirm])
 
   return (
@@ -165,9 +276,10 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
       {children}
       {current && (
         <ConfirmDialog
+          key={current.id}
           open
           onOpenChange={(next) => {
-            if (!next) settleCurrent(false)
+            if (!next) settleEntry(current.id, false)
           }}
           title={current.options.title}
           description={current.options.description}
@@ -175,8 +287,13 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
           cancelLabel={current.options.cancelLabel}
           danger={current.options.danger}
           dismissible={current.options.dismissible}
-          onConfirm={() => settleCurrent(true)}
-        />
+          showClose={current.options.showClose}
+          reasonField={current.options.reasonField}
+          acknowledgeLabel={current.options.acknowledgeLabel}
+          onConfirm={(reason) => settleEntry(current.id, true, reason)}
+        >
+          {current.options.children}
+        </ConfirmDialog>
       )}
     </ConfirmDialogContext.Provider>
   )

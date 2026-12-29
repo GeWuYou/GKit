@@ -4,6 +4,7 @@ import type { ECharts, EChartsCoreOption } from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
+import { useMediaQuery } from '../hooks/useMediaQuery.js'
 import { cn } from '../lib/cn.js'
 
 echarts.use([
@@ -35,6 +36,12 @@ export interface AppEChartProps {
   ariaLabel?: string
   /** Merge `aria: { enabled: true }` by default into ECharts options. Defaults to `true`. */
   ariaEnabled?: boolean
+  /**
+   * Whether the chart contains interactive elements (tooltips, legend toggles, click handlers).
+   * Interactive charts use `role="region"` (avoiding the `role="img"` descendant trap);
+   * non-interactive charts use `role="img"`. Auto-detected from `onPointClick` / ECharts options when omitted.
+   */
+  interactive?: boolean
   /** ECharts `setOption` `replaceMerge` target(s). Defaults to `['series']` to preserve user legend toggles. */
   replaceMerge?: string | string[]
   onWidthChange?: (width: number) => void
@@ -55,11 +62,13 @@ export function AppEChart({
   height = 260,
   ariaLabel,
   ariaEnabled = true,
+  interactive,
   replaceMerge = DEFAULT_REPLACE_MERGE,
   onWidthChange,
   onPointClick,
   onChartReady,
 }: AppEChartProps) {
+  const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<ECharts | null>(null)
   const clickHandlerRef = useRef(onPointClick)
@@ -70,20 +79,62 @@ export function AppEChart({
   readyHandlerRef.current = onChartReady
   const initialHeightRef = useRef(height)
 
-  const mergedOption = useMemo<EChartsCoreOption>(() => {
-    if (!ariaEnabled) return option
-    const rawAria =
-      option && typeof option === 'object' && 'aria' in option && option.aria && typeof option.aria === 'object'
-        ? (option.aria as Record<string, unknown>)
-        : undefined
-    return {
-      ...option,
-      aria: {
-        enabled: true,
-        ...rawAria,
-      },
+  const isInteractive = useMemo(() => {
+    if (interactive !== undefined) return interactive
+    if (onPointClick) return true
+    if (!option || typeof option !== 'object') return false
+    const record = option as Record<string, unknown>
+    return Boolean(record.tooltip || record.legend || record.dataZoom || record.toolbox || record.brush)
+  }, [interactive, onPointClick, option])
+
+  const accessibleRoleRef = useRef({ isInteractive, ariaLabel })
+  accessibleRoleRef.current = { isInteractive, ariaLabel }
+
+  const syncAccessibleRole = () => {
+    const el = containerRef.current
+    if (!el) return
+    const { isInteractive: interactiveMode, ariaLabel: label } = accessibleRoleRef.current
+    if (!interactiveMode) return
+    const generatedLabel = el.getAttribute('aria-label')
+    const effectiveLabel = label || generatedLabel
+    if (effectiveLabel) {
+      el.setAttribute('role', 'region')
+      el.setAttribute('aria-label', effectiveLabel)
+      if (label && generatedLabel && generatedLabel !== label) {
+        el.setAttribute('aria-description', generatedLabel)
+      } else if (!label) {
+        el.removeAttribute('aria-description')
+      }
+    } else {
+      el.removeAttribute('role')
+      el.removeAttribute('aria-label')
+      el.removeAttribute('aria-description')
     }
-  }, [option, ariaEnabled])
+  }
+
+  const mergedOption = useMemo<EChartsCoreOption>(() => {
+    let next: EChartsCoreOption = option
+    if (ariaEnabled) {
+      const rawAria =
+        next && typeof next === 'object' && 'aria' in next && next.aria && typeof next.aria === 'object'
+          ? (next.aria as Record<string, unknown>)
+          : undefined
+      next = {
+        ...next,
+        aria: {
+          enabled: true,
+          ...rawAria,
+        },
+      }
+    }
+    if (prefersReducedMotion) {
+      next = {
+        ...next,
+        animation: false,
+      }
+    }
+    return next
+  }, [option, ariaEnabled, prefersReducedMotion])
 
   useEffect(() => {
     const el = containerRef.current
@@ -107,6 +158,7 @@ export function AppEChart({
           clickHandlerRef.current(params as AppEChartClickParams)
         }
       })
+      instance.on('rendered', syncAccessibleRole)
       readyHandlerRef.current?.(instance)
     } catch {
       chartRef.current = null
@@ -163,15 +215,16 @@ export function AppEChart({
     if (!chart) return
     try {
       chart.setOption(mergedOption, { replaceMerge, lazyUpdate: false })
+      syncAccessibleRole()
     } catch {
       // Guard non-browser test environments
     }
-  }, [mergedOption, replaceMerge])
+  }, [mergedOption, replaceMerge, isInteractive, ariaLabel])
 
   return (
     <div
       ref={containerRef}
-      role="img"
+      role={isInteractive ? (ariaLabel ? 'region' : undefined) : 'img'}
       aria-label={ariaLabel}
       className={cn('w-full min-w-0 overflow-hidden select-none', className)}
       style={{ height: `${height}px` }}

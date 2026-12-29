@@ -57,6 +57,15 @@ export interface WorkbenchUiProviderProps {
   children: ReactNode
 }
 
+function stableSerializeKey(value: unknown): string {
+  if (value === undefined) return ''
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
+}
+
 export function WorkbenchUiProvider({
   locale = 'en',
   messages,
@@ -72,14 +81,21 @@ export function WorkbenchUiProvider({
     return installPressFeedback()
   }, [enablePressFeedback])
 
+  const messagesKey = stableSerializeKey(messages)
+  const catalogsKey = stableSerializeKey(localeCatalogs)
+
   const value = useMemo<WorkbenchUiContextValue>(() => {
-    const base = resolveWorkbenchMessages(locale, localeCatalogs)
+    const parsedCatalogs = catalogsKey
+      ? (JSON.parse(catalogsKey) as Readonly<Record<string, WorkbenchUiMessagesOverride>>)
+      : undefined
+    const parsedMessages = messagesKey ? (JSON.parse(messagesKey) as WorkbenchUiMessagesOverride) : undefined
+    const base = resolveWorkbenchMessages(locale, parsedCatalogs)
     return {
       locale,
-      messages: mergeWorkbenchMessages(base, messages),
+      messages: mergeWorkbenchMessages(base, parsedMessages),
       storagePrefix,
     }
-  }, [locale, localeCatalogs, messages, storagePrefix])
+  }, [locale, catalogsKey, messagesKey, storagePrefix])
 
   const content = disableTooltipProvider ? (
     children

@@ -28,7 +28,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, Varia
 
 export function Badge({ className, variant, dot, pulse, children, ...props }: BadgeProps) {
   return (
-    <span className={cn(badgeVariants({ variant }), className)} {...props}>
+    <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props}>
       {dot && (
         <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
           {pulse && (

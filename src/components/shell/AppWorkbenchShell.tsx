@@ -1,7 +1,8 @@
-import { useMemo, useState, type ReactNode, type Ref } from 'react'
+import { useId, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { cn } from '../../lib/cn.js'
 import { AppScrollArea } from '../ui/AppScrollArea.js'
+import { SkipLink } from '../ui/SkipLink.js'
 import { AppShellHeader } from './AppShellHeader.js'
 import { AppShellMobileBottomNav } from './AppShellMobileBottomNav.js'
 import { AppShellMoreSheet } from './AppShellMoreSheet.js'
@@ -26,6 +27,12 @@ export interface AppWorkbenchShellProps {
   renderLink?: (props: ShellLinkRenderProps) => ReactNode
   onNavigate?: (to: string, item: ShellNavItem) => void
   mainViewportRef?: Ref<HTMLDivElement>
+  /** Explicit ID for the `<main>` landmark targeted by the built-in `<SkipLink>`. */
+  mainId?: string
+  /** Optional custom label for the built-in `<SkipLink>`. */
+  skipLinkLabel?: string
+  /** Mount the built-in keyboard `<SkipLink>` targeting `<main>`. Defaults to `true`. */
+  showSkipLink?: boolean
   mainClassName?: string
   className?: string
   children: ReactNode
@@ -55,10 +62,15 @@ export function AppWorkbenchShell({
   renderLink,
   onNavigate,
   mainViewportRef,
+  mainId,
+  skipLinkLabel,
+  showSkipLink = true,
   mainClassName,
   className,
   children,
 }: AppWorkbenchShellProps) {
+  const generatedMainId = useId()
+  const resolvedMainId = mainId ?? `workbench-main-${generatedMainId}`
   const isDesktop = useMediaQuery('(min-width: 1024px)', true)
   const [tabletExpanded, setTabletExpanded] = useState(false)
   const [moreSheetOpen, setMoreSheetOpen] = useState(false)
@@ -82,6 +94,7 @@ export function AppWorkbenchShell({
 
   return (
     <div className={cn('flex h-dvh w-full overflow-hidden app-canvas-bg text-[var(--app-fg)]', className)}>
+      {showSkipLink && <SkipLink targetId={resolvedMainId} label={skipLinkLabel} />}
       <AppShellSidebar
         navGroups={navGroups}
         pathname={pathname}
@@ -105,7 +118,11 @@ export function AppWorkbenchShell({
 
         {tabStrip}
 
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main
+          id={resolvedMainId}
+          tabIndex={-1}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden focus:outline-none"
+        >
           <AppScrollArea className="min-h-0 flex-1" viewportRef={mainViewportRef}>
             <div
               className={cn(

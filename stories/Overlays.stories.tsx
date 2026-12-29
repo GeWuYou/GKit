@@ -45,13 +45,29 @@ function OverlaysShowcase() {
           data-testid="qa-open-confirm"
           variant="danger"
           onClick={async () => {
+            let capturedReason = ''
             const ok = await confirm({
               title: 'Delete snapshot?',
-              description: 'This action cannot be undone.',
+              description: (
+                <div className="space-y-1">
+                  <p>This action permanently removes the snapshot archive.</p>
+                </div>
+              ),
               confirmLabel: 'Delete',
               danger: true,
+              showClose: true,
+              reasonField: {
+                label: 'Deletion reason',
+                placeholder: 'Enter at least 4 characters...',
+                required: true,
+                minLength: 4,
+              },
+              acknowledgeLabel: 'I understand this deletion cannot be undone',
+              onConfirm: (reason) => {
+                capturedReason = reason ?? ''
+              },
             })
-            setConfirmOutcome(ok ? 'confirmed' : 'cancelled')
+            setConfirmOutcome(ok ? `confirmed:${capturedReason}` : 'cancelled')
           }}
         >
           Confirm Action

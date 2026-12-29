@@ -1,6 +1,7 @@
 export {
   AppBackdropSwitcher,
   DEFAULT_MEDIA_BACKDROPS,
+  EXTENDED_MEDIA_BACKDROPS,
   getMediaBackdropClassName,
   getMediaBackdropStyle,
   type AppBackdropSwitcherProps,
@@ -16,4 +17,6 @@ export {
   type MediaCompareAsset,
   type MediaCompareKind,
   type MediaCompareMode,
+  type MediaComparePin,
+  type MediaComparePinCoords,
 } from './AppCompareLightbox.js'

@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { Grid2X2, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { AppActionTooltip } from '../components/ui/AppActionTooltip.js'
 import { Button } from '../components/ui/Button.js'
 import { cn } from '../lib/cn.js'
+import { isEditableTarget } from '../platform/shortcuts/keys.js'
 import { useWorkbenchUi } from '../provider/WorkbenchUiProvider.js'
 import {
   getMediaBackdropClassName,
@@ -15,16 +24,12 @@ const DEFAULT_MIN_ZOOM = 0.25
 const DEFAULT_MAX_ZOOM = 16
 const ZOOM_STEP_FACTOR = 1.25
 const WHEEL_ZOOM_FACTOR = 1.15
+const KEYBOARD_PAN_STEP = 24
+const KEYBOARD_PAN_LARGE_STEP = 80
 
 function clampZoom(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return 1
   return Math.min(max, Math.max(min, Math.round(value * 1000) / 1000))
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
 export interface MediaViewportCanvasProps {
@@ -47,15 +52,17 @@ export interface MediaViewportCanvasProps {
   toolbarEnd?: ReactNode
   /** Stage height CSS value or pixel number. Defaults to `'320px'`. */
   height?: number | string
+  /** Optional overlay layer rendered inside the viewport stage (e.g. review pins). */
+  stageOverlay?: ReactNode
   ariaLabel?: string
   className?: string
   stageClassName?: string
 }
 
 /**
- * Interactive pan/zoom media inspection stage with wheel zoom (`0.25x..16x`),
- * `Space`+drag and middle-button panning, pixelated vs smooth rendering toggle,
- * double-click fit reset, and calibrated neutral backdrops without raw scrollbars.
+ * Interactive pan/zoom media inspection stage with non-passive wheel zoom (`0.25x..16x`),
+ * `Space`+drag and middle-button panning, keyboard zoom/pan (`+`/`-`/`0`/Arrow keys when focused),
+ * pixelated vs smooth rendering toggle, double-click fit reset, and calibrated neutral backdrops without raw scrollbars.
  */
 export function MediaViewportCanvas({
   children,
@@ -72,6 +79,7 @@ export function MediaViewportCanvas({
   showToolbar = true,
   toolbarEnd,
   height = 320,
+  stageOverlay,
   ariaLabel,
   className,
   stageClassName,
@@ -85,6 +93,7 @@ export function MediaViewportCanvas({
   const [spacePressed, setSpacePressed] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
 
+  const stageRef = useRef<HTMLDivElement | null>(null)
   const dragOriginRef = useRef<{
     pointerId: number
     startX: number
@@ -94,6 +103,8 @@ export function MediaViewportCanvas({
   } | null>(null)
 
   const zoom = controlledZoom !== undefined ? clampZoom(controlledZoom, minZoom, maxZoom) : internalZoom
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
   const pixelated = controlledPixelated !== undefined ? controlledPixelated : internalPixelated
 
   const setZoom = useCallback(
@@ -138,7 +149,7 @@ export function MediaViewportCanvas({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && !event.repeat && !isEditableElement(event.target)) {
+      if (event.code === 'Space' && !event.repeat && !isEditableTarget(event.target)) {
         setSpacePressed(true)
       }
     }
@@ -162,14 +173,46 @@ export function MediaViewportCanvas({
     }
   }, [])
 
-  const handleWheel = useCallback(
-    (event: WheelEvent<HTMLDivElement>) => {
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const onWheel = (event: WheelEvent) => {
       if (event.deltaY === 0) return
       event.preventDefault()
-      const next = event.deltaY < 0 ? zoom * WHEEL_ZOOM_FACTOR : zoom / WHEEL_ZOOM_FACTOR
+      const next = event.deltaY < 0 ? zoomRef.current * WHEEL_ZOOM_FACTOR : zoomRef.current / WHEEL_ZOOM_FACTOR
       setZoom(next, false)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [setZoom])
+
+  const handleStageKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (isEditableTarget(event.target)) return
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault()
+        handleZoomIn()
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault()
+        handleZoomOut()
+      } else if (event.key === '0') {
+        event.preventDefault()
+        resetToFit()
+      } else if (
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown'
+      ) {
+        event.preventDefault()
+        const delta = event.shiftKey ? KEYBOARD_PAN_LARGE_STEP : KEYBOARD_PAN_STEP
+        setPan((prev) => ({
+          x: prev.x + (event.key === 'ArrowRight' ? delta : event.key === 'ArrowLeft' ? -delta : 0),
+          y: prev.y + (event.key === 'ArrowDown' ? delta : event.key === 'ArrowUp' ? -delta : 0),
+        }))
+      }
     },
-    [setZoom, zoom],
+    [handleZoomIn, handleZoomOut, resetToFit],
   )
 
   const handlePointerDown = useCallback(
@@ -289,19 +332,21 @@ export function MediaViewportCanvas({
       )}
 
       <div
+        ref={stageRef}
         role="region"
+        tabIndex={0}
         aria-label={ariaLabel}
         data-testid="media-viewport-stage"
         data-fit-mode={isFitMode ? 'true' : 'false'}
         data-pixelated={pixelated ? 'true' : 'false'}
-        onWheel={handleWheel}
+        onKeyDown={handleStageKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endPan}
         onPointerCancel={endPan}
         onDoubleClick={resetToFit}
         className={cn(
-          'relative flex w-full items-center justify-center overflow-hidden select-none',
+          'relative flex w-full items-center justify-center overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--app-ring)]',
           isPanning ? 'cursor-grabbing' : spacePressed ? 'cursor-grab' : 'cursor-default',
           getMediaBackdropClassName(backdrop, backdropPresets),
           stageClassName,
@@ -329,6 +374,7 @@ export function MediaViewportCanvas({
         >
           {children}
         </div>
+        {stageOverlay}
       </div>
     </div>
   )

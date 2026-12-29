@@ -1,9 +1,6 @@
 import type { Preview } from '@storybook/react'
 import { withThemeByDataAttribute } from '@storybook/addon-themes'
-import { WorkbenchUiProvider } from '../src/provider/WorkbenchUiProvider.js'
-import { ToastProvider } from '../src/components/ui/ToastProvider.js'
-import { ConfirmDialogProvider } from '../src/components/ui/ConfirmDialog.js'
-import { ShortcutProvider } from '../src/platform/shortcuts/index.js'
+import { WorkbenchProviders } from '../src/provider/index.js'
 import '../stories/storybook.css'
 
 const preview: Preview = {
@@ -17,15 +14,9 @@ const preview: Preview = {
       attributeName: 'data-theme',
     }),
     (Story) => (
-      <WorkbenchUiProvider locale="en">
-        <ShortcutProvider>
-          <ConfirmDialogProvider>
-            <ToastProvider renderToaster>
-              <Story />
-            </ToastProvider>
-          </ConfirmDialogProvider>
-        </ShortcutProvider>
-      </WorkbenchUiProvider>
+      <WorkbenchProviders locale="en">
+        <Story />
+      </WorkbenchProviders>
     ),
   ],
   parameters: {
@@ -37,7 +28,7 @@ const preview: Preview = {
       },
     },
     a11y: {
-      test: 'todo',
+      test: 'error',
     },
   },
 }
