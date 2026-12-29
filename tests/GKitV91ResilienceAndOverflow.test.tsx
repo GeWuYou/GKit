@@ -133,6 +133,24 @@ describe('GKit v0.9.1 Chunk Recovery', () => {
       </Suspense>,
     )
     expect(await screen.findByTestId('loaded-lazy')).toHaveTextContent('hydrated-ok')
+
+    // Named-export .then() factories preserve both zero-prop and typed-prop inference
+    const ZeroPropPage = () => <span data-testid="then-zero-prop">zero-prop-ok</span>
+    const TypedPropWidget = ({ count }: { count: number }) => <span data-testid="then-typed-prop">count:{count}</span>
+    const LazyZeroProp = lazyWithChunkRecovery(() =>
+      Promise.resolve({ ZeroPropPage }).then((m) => ({ default: m.ZeroPropPage })),
+    )
+    const LazyTypedProp = lazyWithChunkRecovery(() =>
+      Promise.resolve({ TypedPropWidget }).then((m) => ({ default: m.TypedPropWidget })),
+    )
+    render(
+      <Suspense fallback={null}>
+        <LazyZeroProp />
+        <LazyTypedProp count={42} />
+      </Suspense>,
+    )
+    expect(await screen.findByTestId('then-zero-prop')).toHaveTextContent('zero-prop-ok')
+    expect(await screen.findByTestId('then-typed-prop')).toHaveTextContent('count:42')
     consoleErr.mockRestore()
   })
 
