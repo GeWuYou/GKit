@@ -89,14 +89,15 @@ describe('GKit v0.4.0 Dialog sheetBreakpoint, ColumnSettings, and FilterToolbar'
     expect(screen.getByRole('button', { name: 'Columns' })).toHaveTextContent('Columns')
   })
 
-  it('removes nested TooltipProvider from AppTableColumnSettings and WorkbenchTabStrip', () => {
+  it('removes nested TooltipProvider from AppTableColumnSettings, WorkbenchTabStrip, and AppActionTooltip', () => {
     const root = path.resolve(import.meta.dirname, '..')
     for (const relPath of [
       'src/components/data/AppTableColumnSettings.tsx',
       'src/components/ui/WorkbenchTabStrip.tsx',
+      'src/components/ui/AppActionTooltip.tsx',
     ]) {
       const content = fs.readFileSync(path.join(root, relPath), 'utf8')
-      const violations = checkA11yFile(content, relPath, { forbidNestedTooltipProvider: true })
+      const violations = checkA11yFile(relPath, content, { forbidNestedTooltipProvider: true })
       expect(violations).toEqual([])
     }
   })

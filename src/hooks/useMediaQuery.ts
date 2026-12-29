@@ -1,34 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 /**
- * SSR-safe `window.matchMedia` hook for responsive workbench layouts.
+ * SSR-safe, tear-free `window.matchMedia` hook backed by `useSyncExternalStore`.
  */
 export function useMediaQuery(query: string, defaultValue = true): boolean {
-  const [matches, setMatches] = useState<boolean>(() => {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+        return () => {}
+      }
+      const mql = window.matchMedia(query)
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', onStoreChange)
+        return () => mql.removeEventListener('change', onStoreChange)
+      }
+      mql.addListener(onStoreChange)
+      return () => mql.removeListener(onStoreChange)
+    },
+    [query],
+  )
+
+  const getSnapshot = useCallback(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return defaultValue
     }
     return window.matchMedia(query).matches
-  })
+  }, [query, defaultValue])
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return
-    }
-    const mql = window.matchMedia(query)
-    setMatches(mql.matches)
+  const getServerSnapshot = useCallback(() => defaultValue, [defaultValue])
 
-    const onChange = (event: MediaQueryListEvent) => {
-      setMatches(event.matches)
-    }
-
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', onChange)
-      return () => mql.removeEventListener('change', onChange)
-    }
-    mql.addListener(onChange)
-    return () => mql.removeListener(onChange)
-  }, [query])
-
-  return matches
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }

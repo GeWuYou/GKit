@@ -1,9 +1,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import ts from 'typescript'
+import {
+  createTsSourceFile,
+  extractStaticObjectLiteral,
+  getJsxAttribute,
+  getJsxTagName,
+  getStaticStringLiteral,
+  lineOfNode,
+} from './astUtils.js'
+import { collectScopedFiles, isTestOrGeneratedFile, normalizeRelPath, type ScopedCheckOptions } from './shared.js'
 import {
   checkI18nParity,
-  collectTsSourceFiles,
   findSingleArgFormatRelativeTimeCalls,
   lineNumberAt,
   matchesAnyPath,
@@ -13,9 +21,7 @@ import {
 
 export { checkI18nParity, type GovernanceRuleId, type GovernanceViolation }
 
-export interface UiGovernanceOptions {
-  /** Relative file paths (or suffixes) exempt from source checks. */
-  exemptFiles?: readonly string[]
+export interface UiGovernanceOptions extends ScopedCheckOptions {
   /** Native `<input type="...">` types explicitly permitted in this repository. */
   allowInputTypes?: readonly string[]
   /** Directory prefixes exempt from `no-raw-hex-in-modules` (e.g. color/canvas tool dirs). */
@@ -48,29 +54,191 @@ const DEFAULT_FORBIDDEN_INPUT_TYPES = [
   'range',
 ]
 
+const NATIVE_DIALOG_FNS = new Set(['alert', 'confirm', 'prompt'])
+
+function getNativeDialogCallName(node: ts.CallExpression): string | null {
+  if (ts.isIdentifier(node.expression) && NATIVE_DIALOG_FNS.has(node.expression.text)) {
+    return node.expression.text
+  }
+  if (
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    (node.expression.expression.text === 'window' || node.expression.expression.text === 'globalThis') &&
+    NATIVE_DIALOG_FNS.has(node.expression.name.text)
+  ) {
+    return node.expression.name.text
+  }
+  return null
+}
+
+function getStringAttr(attributes: ts.JsxAttributes, name: string): string | null {
+  const attr = getJsxAttribute(attributes, name)
+  if (!attr?.initializer) return null
+  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text
+  if (ts.isJsxExpression(attr.initializer)) {
+    return getStaticStringLiteral(attr.initializer.expression)
+  }
+  return null
+}
+
 export function checkSourceFile(
   relPath: string,
   content: string,
   options: UiGovernanceOptions = {},
 ): GovernanceViolation[] {
-  const normalized = relPath.replace(/\\/g, '/')
-  const isTest = /\.(test|spec)\.(ts|tsx)$/.test(normalized) || normalized.startsWith('src/test/')
-  const isGenerated = normalized.startsWith('src/api/generated/')
-  if (isTest || isGenerated || matchesAnyPath(normalized, options.exemptFiles ?? [])) {
+  const normalized = normalizeRelPath(relPath)
+  if (isTestOrGeneratedFile(normalized) || matchesAnyPath(normalized, options.exemptFiles ?? [])) {
     return []
   }
 
   const disabled = new Set<GovernanceRuleId>(options.disabledRules ?? [])
-  const moduleDirs = options.moduleDirs ?? ['src/modules/']
+  const moduleDirs = (options.moduleDirs ?? ['src/modules/']).map((d) => normalizeRelPath(d))
   const inModules = moduleDirs.some((dir) => normalized.startsWith(dir))
-  const exemptColorDirs = options.exemptColorDirs ?? []
+  const exemptColorDirs = (options.exemptColorDirs ?? []).map((d) => normalizeRelPath(d))
   const allowedDateTime = options.allowedDateTimeFiles ?? ['src/lib/utils.ts']
   const allowedPagination = options.allowedPaginationFiles ?? ['src/components/ui/AppPagination.tsx']
-  const uiStorePath = (options.uiStorePath ?? 'src/stores/uiStore.ts').replace(/\\/g, '/')
+  const uiStorePath = normalizeRelPath(options.uiStorePath ?? 'src/stores/uiStore.ts')
+
+  const allowedInputs = new Set(options.allowInputTypes ?? [])
+  const forbiddenInputTypes = new Set(DEFAULT_FORBIDDEN_INPUT_TYPES.filter((t) => !allowedInputs.has(t)))
 
   const violations: GovernanceViolation[] = []
   const push = (v: GovernanceViolation) => {
     if (!disabled.has(v.rule)) violations.push(v)
+  }
+
+  // AST checks for TSX/TS constructs (immune to comments & string literals)
+  const sf = createTsSourceFile(normalized, content)
+  let foundRawTableInModule = false
+  let foundMobileCardsTestId = false
+
+  function inspectJsxTag(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
+    const tag = getJsxTagName(node.tagName)
+    const attrs = node.attributes
+    const line = lineOfNode(sf, node)
+
+    if (tag === 'select' || tag === 'option') {
+      push({
+        rule: 'no-native-select',
+        file: normalized,
+        line,
+        message: 'Forbidden native <select>/<option> element; use <AppSelect /> instead',
+      })
+    }
+
+    if (tag === 'input' && forbiddenInputTypes.size > 0) {
+      const inputType = getStringAttr(attrs, 'type')?.toLowerCase()
+      if (inputType && forbiddenInputTypes.has(inputType)) {
+        push({
+          rule: 'no-native-controls',
+          file: normalized,
+          line,
+          message:
+            'Forbidden native browser control <input type="...">; use shared design-system controls (e.g. <AppCheckbox />, <AppSlider />)',
+        })
+      }
+    }
+
+    if (tag === 'dialog') {
+      push({
+        rule: 'no-native-dialogs',
+        file: normalized,
+        line,
+        message: 'Forbidden raw <dialog> element; use Radix <Dialog /> from @gewuyou/gkit-ui',
+      })
+    }
+
+    if (inModules && normalized.endsWith('.tsx')) {
+      if (tag === 'table') {
+        foundRawTableInModule = true
+        push({
+          rule: 'no-raw-table-in-modules',
+          file: normalized,
+          line,
+          message: 'Raw <table> forbidden in modules; use shared <AppDataTable /> from @gewuyou/gkit-ui',
+        })
+      }
+      const testId = getStringAttr(attrs, 'data-testid')
+      if (testId && /^[a-z0-9-]+-mobile-cards$/.test(testId)) {
+        foundMobileCardsTestId = true
+      }
+    }
+
+    if (normalized.endsWith('.tsx')) {
+      if (tag === 'img' && !getJsxAttribute(attrs, 'alt')) {
+        push({
+          rule: 'a11y-button-img-guard',
+          file: normalized,
+          line,
+          message: '<img> element must include an explicit alt attribute',
+        })
+      }
+      if ((tag === 'button' || tag === 'Button') && getJsxAttribute(attrs, 'title')) {
+        push({
+          rule: 'a11y-button-img-guard',
+          file: normalized,
+          line,
+          message: 'Avoid native title= tooltips on interactive buttons; use <Tooltip /> and aria-label',
+        })
+      }
+    }
+  }
+
+  function visitAst(node: ts.Node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      inspectJsxTag(node)
+    }
+
+    if (ts.isCallExpression(node)) {
+      const dialogFn = getNativeDialogCallName(node)
+      if (dialogFn) {
+        push({
+          rule: 'no-native-dialogs',
+          file: normalized,
+          line: lineOfNode(sf, node),
+          message: `Forbidden native browser dialog ${dialogFn}(); use <ConfirmDialog /> or <Dialog />`,
+        })
+      }
+    }
+
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === 'beforeunload') {
+      push({
+        rule: 'no-native-dialogs',
+        file: normalized,
+        line: lineOfNode(sf, node),
+        message: 'Forbidden browser beforeunload prompt',
+      })
+    }
+
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'onbeforeunload') {
+      push({
+        rule: 'no-native-dialogs',
+        file: normalized,
+        line: lineOfNode(sf, node),
+        message: 'Forbidden browser beforeunload prompt',
+      })
+    }
+
+    if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      push({
+        rule: 'no-explicit-any',
+        file: normalized,
+        line: lineOfNode(sf, node),
+        message: 'Explicit TypeScript "any" is forbidden in src/; use concrete types or unknown',
+      })
+    }
+
+    ts.forEachChild(node, visitAst)
+  }
+
+  visitAst(sf)
+
+  if (foundRawTableInModule && !foundMobileCardsTestId) {
+    push({
+      rule: 'table-mobile-fallback',
+      file: normalized,
+      message: 'Module containing <table> must include a responsive fallback with data-testid="...-mobile-cards"',
+    })
   }
 
   if (!matchesAnyPath(normalized, allowedDateTime)) {
@@ -118,67 +286,6 @@ export function checkSourceFile(
     }
   }
 
-  {
-    const selectRe = /<(?:select|option)(?:\s|>|\/)/g
-    let m: RegExpExecArray | null
-    while ((m = selectRe.exec(content)) !== null) {
-      push({
-        rule: 'no-native-select',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Forbidden native <select>/<option> element; use <AppSelect /> instead',
-      })
-    }
-
-    const allowedInputs = new Set(options.allowInputTypes ?? [])
-    const forbiddenTypes = DEFAULT_FORBIDDEN_INPUT_TYPES.filter((t) => !allowedInputs.has(t))
-    if (forbiddenTypes.length > 0) {
-      const forbiddenInputRe = new RegExp(`<input\\b[^>]*\\btype\\s*=\\s*["'](?:${forbiddenTypes.join('|')})["']`, 'g')
-      while ((m = forbiddenInputRe.exec(content)) !== null) {
-        push({
-          rule: 'no-native-controls',
-          file: normalized,
-          line: lineNumberAt(content, m.index),
-          message:
-            'Forbidden native browser control <input type="...">; use shared design-system controls (e.g. <AppCheckbox />, <AppSlider />)',
-        })
-      }
-    }
-  }
-
-  {
-    const dialogFnRe = /\b(?:window\.)?(alert|confirm|prompt)\s*\(/g
-    let m: RegExpExecArray | null
-    while ((m = dialogFnRe.exec(content)) !== null) {
-      push({
-        rule: 'no-native-dialogs',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: `Forbidden native browser dialog ${m[1]}(); use <ConfirmDialog /> or <Dialog />`,
-      })
-    }
-
-    const nativeDialogElRe = /<dialog(?:\s|>|\/)/g
-    while ((m = nativeDialogElRe.exec(content)) !== null) {
-      push({
-        rule: 'no-native-dialogs',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Forbidden raw <dialog> element; use Radix <Dialog /> from @gewuyou/gkit-ui',
-      })
-    }
-
-    const beforeUnloadRe = /\bbeforeunload\b/g
-    while ((m = beforeUnloadRe.exec(content)) !== null) {
-      push({
-        rule: 'no-native-dialogs',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Forbidden browser beforeunload prompt',
-      })
-    }
-  }
-
   if (normalized.startsWith('src/components/') || inModules) {
     const a11yRe = /\b(aria-label|title)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
     let m: RegExpExecArray | null
@@ -208,26 +315,6 @@ export function checkSourceFile(
     }
   }
 
-  if (inModules && normalized.endsWith('.tsx')) {
-    const rawTableRe = /<table(?:\s|>)/g
-    let m: RegExpExecArray | null
-    while ((m = rawTableRe.exec(content)) !== null) {
-      push({
-        rule: 'no-raw-table-in-modules',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Raw <table> forbidden in modules; use shared <AppDataTable /> from @gewuyou/gkit-ui',
-      })
-    }
-    if (/<table(?:\s|>)/.test(content) && !/data-testid=["'][a-z0-9-]+-mobile-cards["']/.test(content)) {
-      push({
-        rule: 'table-mobile-fallback',
-        file: normalized,
-        message: 'Module containing <table> must include a responsive fallback with data-testid="...-mobile-cards"',
-      })
-    }
-  }
-
   if (!matchesAnyPath(normalized, allowedPagination) && !normalized.startsWith('src/locales/')) {
     const adHocPagRe = /\b(prevPage|nextPage)\b/g
     let m: RegExpExecArray | null
@@ -241,7 +328,7 @@ export function checkSourceFile(
     }
   }
 
-  if (inModules && !exemptColorDirs.some((dir) => normalized.startsWith(dir.replace(/\\/g, '/')))) {
+  if (inModules && !exemptColorDirs.some((dir) => normalized.startsWith(dir))) {
     const hexRe = /(?<![A-Za-z0-9_])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g
     let m: RegExpExecArray | null
     while ((m = hexRe.exec(content)) !== null) {
@@ -260,44 +347,6 @@ export function checkSourceFile(
       file: normalized,
       message: `${uiStorePath} must sync document.documentElement.lang with active locale`,
     })
-  }
-
-  {
-    const anyRe = /(?:[:<]\s*any\b|\bas\s+any\b)/g
-    let m: RegExpExecArray | null
-    while ((m = anyRe.exec(content)) !== null) {
-      push({
-        rule: 'no-explicit-any',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Explicit TypeScript "any" is forbidden in src/; use concrete types or unknown',
-      })
-    }
-  }
-
-  if (normalized.endsWith('.tsx')) {
-    const imgRe = /<img\b([^>]*?)\/?>/g
-    let m: RegExpExecArray | null
-    while ((m = imgRe.exec(content)) !== null) {
-      if (!/\balt\s*=/.test(m[1])) {
-        push({
-          rule: 'a11y-button-img-guard',
-          file: normalized,
-          line: lineNumberAt(content, m.index),
-          message: '<img> element must include an explicit alt attribute',
-        })
-      }
-    }
-
-    const buttonTitleRe = /<(?:button|Button)\b[^>]*\btitle\s*=/g
-    while ((m = buttonTitleRe.exec(content)) !== null) {
-      push({
-        rule: 'a11y-button-img-guard',
-        file: normalized,
-        line: lineNumberAt(content, m.index),
-        message: 'Avoid native title= tooltips on interactive buttons; use <Tooltip /> and aria-label',
-      })
-    }
   }
 
   if (inModules) {
@@ -330,17 +379,18 @@ export async function runUiGovernance(
   const shouldCheckI18n = !disabled.has('i18n-key-parity') && (options.checkI18n ?? hasBothLocales)
   if (shouldCheckI18n) {
     if (hasBothLocales) {
-      const cacheBust = `?t=${Date.now()}-${Math.random().toString(36).slice(2)}`
-      const zhMod = (await import(`${pathToFileURL(zhPath).href}${cacheBust}`)) as { zhCN?: Record<string, unknown> }
-      const enMod = (await import(`${pathToFileURL(enPath).href}${cacheBust}`)) as { en?: Record<string, unknown> }
-      if (!zhMod.zhCN || !enMod.en) {
+      const zhSf = createTsSourceFile('src/locales/zh-CN.ts', fs.readFileSync(zhPath, 'utf8'))
+      const enSf = createTsSourceFile('src/locales/en.ts', fs.readFileSync(enPath, 'utf8'))
+      const zhObj = extractStaticObjectLiteral(zhSf, 'zhCN')
+      const enObj = extractStaticObjectLiteral(enSf, 'en')
+      if (!zhObj || !enObj) {
         violations.push({
           rule: 'i18n-key-parity',
           file: 'src/locales/{zh-CN,en}.ts',
-          message: 'Expected named exports zhCN in zh-CN.ts and en in en.ts',
+          message: 'Expected statically analyzable named object exports zhCN in zh-CN.ts and en in en.ts',
         })
       } else {
-        violations.push(...checkI18nParity(zhMod.zhCN, enMod.en))
+        violations.push(...checkI18nParity(zhObj, enObj))
       }
     } else {
       violations.push({
@@ -351,7 +401,7 @@ export async function runUiGovernance(
     }
   }
 
-  const uiStoreRel = (options.uiStorePath ?? 'src/stores/uiStore.ts').replace(/\\/g, '/')
+  const uiStoreRel = normalizeRelPath(options.uiStorePath ?? 'src/stores/uiStore.ts')
   if (!disabled.has('document-lang-sync') && options.checkDocumentLangSync) {
     if (!fs.existsSync(path.join(frontendRoot, uiStoreRel))) {
       violations.push({
@@ -362,8 +412,12 @@ export async function runUiGovernance(
     }
   }
 
-  for (const absPath of collectTsSourceFiles(srcDir)) {
-    const relPath = path.relative(frontendRoot, absPath).split(path.sep).join('/')
+  const files = collectScopedFiles(frontendRoot, 'src', {
+    extensions: ['.ts', '.tsx'],
+    files: options.files,
+  })
+  for (const absPath of files) {
+    const relPath = normalizeRelPath(path.relative(frontendRoot, absPath))
     const content = fs.readFileSync(absPath, 'utf8')
     violations.push(...checkSourceFile(relPath, content, options))
   }

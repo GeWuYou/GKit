@@ -9,7 +9,7 @@ export interface AppFormValidationFeedbackProps {
 }
 
 /**
- * Accessible inline form validation feedback ported from Aruhaia's AppFormValidationFeedback.
+ * Accessible inline form validation feedback alert.
  */
 export function AppFormValidationFeedback({ error, fieldId, className }: AppFormValidationFeedbackProps) {
   if (!error) return null

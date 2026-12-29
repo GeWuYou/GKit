@@ -4,12 +4,22 @@ import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { Button } from './Button.js'
 import { StatusPage } from './StatusPage.js'
 
+export interface AppErrorBoundaryFallbackProps {
+  error: Error
+  reset: () => void
+}
+
 export interface AppErrorBoundaryProps {
   children: ReactNode
   title?: string
   retryLabel?: string
   resetKey?: string
+  /** Resets the boundary whenever any element in `resetKeys` changes by `Object.is`. */
+  resetKeys?: readonly unknown[]
+  /** Custom fallback node or render function receiving `{ error, reset }`. */
+  fallback?: ReactNode | ((props: AppErrorBoundaryFallbackProps) => ReactNode)
   onError?: (error: Error, info: ErrorInfo) => void
+  onReset?: () => void
   className?: string
 }
 
@@ -20,6 +30,15 @@ interface BoundaryInnerProps extends AppErrorBoundaryProps {
 
 interface BoundaryState {
   error: Error | null
+}
+
+function areResetKeysChanged(prev?: readonly unknown[], next?: readonly unknown[]): boolean {
+  if (!prev && !next) return false
+  if (!prev || !next || prev.length !== next.length) return true
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) return true
+  }
+  return false
 }
 
 class ErrorBoundaryInner extends Component<BoundaryInnerProps, BoundaryState> {
@@ -34,13 +53,26 @@ class ErrorBoundaryInner extends Component<BoundaryInnerProps, BoundaryState> {
   }
 
   componentDidUpdate(prevProps: BoundaryInnerProps): void {
-    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
-      this.setState({ error: null })
+    if (!this.state.error) return
+    if (prevProps.resetKey !== this.props.resetKey || areResetKeysChanged(prevProps.resetKeys, this.props.resetKeys)) {
+      this.reset()
     }
+  }
+
+  private readonly reset = () => {
+    this.setState({ error: null })
+    this.props.onReset?.()
   }
 
   render(): ReactNode {
     if (!this.state.error) return this.props.children
+
+    if (this.props.fallback !== undefined) {
+      return typeof this.props.fallback === 'function'
+        ? this.props.fallback({ error: this.state.error, reset: this.reset })
+        : this.props.fallback
+    }
+
     return (
       <div className="flex h-full min-h-[16rem] w-full items-center justify-center p-4 sm:p-6">
         <StatusPage
@@ -49,7 +81,7 @@ class ErrorBoundaryInner extends Component<BoundaryInnerProps, BoundaryState> {
           description={this.state.error.message}
           className={this.props.className}
           primaryAction={
-            <Button size="sm" variant="secondary" onClick={() => this.setState({ error: null })}>
+            <Button size="sm" variant="secondary" onClick={this.reset}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{this.props.retryLabel ?? this.props.defaultRetryLabel}</span>
             </Button>
@@ -61,7 +93,8 @@ class ErrorBoundaryInner extends Component<BoundaryInnerProps, BoundaryState> {
 }
 
 /**
- * React ErrorBoundary rendering a theme-aware `<StatusPage tone="error" />` with reset support.
+ * React ErrorBoundary rendering a theme-aware `<StatusPage tone="error" />` or custom fallback
+ * with `resetKey` / `resetKeys` auto-recovery support.
  */
 export function AppErrorBoundary(props: AppErrorBoundaryProps) {
   const { messages } = useWorkbenchUi()

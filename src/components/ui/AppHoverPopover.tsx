@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 import { cn } from '../../lib/cn.js'
 
@@ -7,10 +7,14 @@ export interface AppHoverPopoverProps {
   trigger: ReactNode
   /** Rich detail content rendered inside the floating popover card. */
   content: ReactNode
-  /** Optional container wrapping the trigger/anchor; hovering anywhere inside opens the popover. */
+  /** Optional container wrapping the trigger/anchor; hovering or focusing inside opens the popover. */
   children?: (ctx: {
     onMouseEnter: () => void
     onMouseLeave: () => void
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => void
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => void
+    onFocus: (event: FocusEvent<HTMLElement>) => void
+    onBlur: (event: FocusEvent<HTMLElement>) => void
     open: boolean
     triggerNode: ReactNode
   }) => ReactNode
@@ -23,9 +27,18 @@ export interface AppHoverPopoverProps {
   testId?: string
 }
 
+function matchesFocusVisible(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
+}
+
 /**
  * WCAG 1.4.13 hover-or-focus popover built on Radix Popover.
- * Supports delayed hover open, hoverable content grace period, Esc dismissal, and keyboard/touch click toggle.
+ * Supports mouse-only delayed hover open (ignoring touch compatibility hover), keyboard focus open/blur close,
+ * hoverable content grace period, Esc dismissal, and touch click toggle.
  */
 export function AppHoverPopover({
   trigger,
@@ -42,6 +55,8 @@ export function AppHoverPopover({
   const [open, setOpen] = useState(false)
   const openTimerRef = useRef<number | null>(null)
   const closeTimerRef = useRef<number | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const anchorRef = useRef<HTMLElement | null>(null)
 
   const clearTimers = useCallback(() => {
     if (openTimerRef.current !== null) {
@@ -56,20 +71,19 @@ export function AppHoverPopover({
 
   useEffect(() => clearTimers, [clearTimers])
 
-  const handleMouseEnter = useCallback(() => {
+  const scheduleOpen = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current)
       closeTimerRef.current = null
     }
-    if (open) return
-    if (openTimerRef.current !== null) return
+    if (open || openTimerRef.current !== null) return
     openTimerRef.current = window.setTimeout(() => {
       openTimerRef.current = null
       setOpen(true)
     }, openDelayMs)
   }, [open, openDelayMs])
 
-  const handleMouseLeave = useCallback(() => {
+  const scheduleClose = useCallback(() => {
     if (openTimerRef.current !== null) {
       window.clearTimeout(openTimerRef.current)
       openTimerRef.current = null
@@ -80,6 +94,44 @@ export function AppHoverPopover({
       setOpen(false)
     }, closeDelayMs)
   }, [open, closeDelayMs])
+
+  const handlePointerEnter = useCallback(
+    (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType && event.pointerType !== 'mouse') return
+      anchorRef.current = event.currentTarget
+      scheduleOpen()
+    },
+    [scheduleOpen],
+  )
+
+  const handlePointerLeave = useCallback(
+    (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType && event.pointerType !== 'mouse') return
+      scheduleClose()
+    },
+    [scheduleClose],
+  )
+
+  const handleFocus = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      anchorRef.current = event.currentTarget
+      if (!matchesFocusVisible(event.currentTarget)) return
+      clearTimers()
+      setOpen(true)
+    },
+    [clearTimers],
+  )
+
+  const handleBlur = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      const next = event.relatedTarget
+      if (next instanceof Node && (contentRef.current?.contains(next) || anchorRef.current?.contains(next))) {
+        return
+      }
+      scheduleClose()
+    },
+    [scheduleClose],
+  )
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -94,28 +146,40 @@ export function AppHoverPopover({
       {children ? (
         <PopoverPrimitive.Anchor asChild>
           {children({
-            onMouseEnter: handleMouseEnter,
-            onMouseLeave: handleMouseLeave,
+            onMouseEnter: scheduleOpen,
+            onMouseLeave: scheduleClose,
+            onPointerEnter: handlePointerEnter,
+            onPointerLeave: handlePointerLeave,
+            onFocus: handleFocus,
+            onBlur: handleBlur,
             open,
             triggerNode: <PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>,
           })}
         </PopoverPrimitive.Anchor>
       ) : (
-        <PopoverPrimitive.Trigger asChild onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
+        <PopoverPrimitive.Trigger
+          asChild
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+        >
           {trigger}
         </PopoverPrimitive.Trigger>
       )}
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
+          ref={contentRef}
           data-testid={testId}
           side={side}
           align={align}
           sideOffset={sideOffset}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
+          onBlur={handleBlur}
           className={cn(
-            'z-50 w-72 max-w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-3.5 text-xs text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion',
+            'z-[var(--app-z-popover)] w-72 max-w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-3.5 text-xs text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion',
             contentClassName,
           )}
         >

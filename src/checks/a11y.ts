@@ -1,6 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
+import { createTsSourceFile, getJsxAttribute, getJsxTagName, getStaticStringLiteral, lineOfNode } from './astUtils.js'
+import {
+  collectScopedFiles,
+  isExemptPath,
+  isTestOrGeneratedFile,
+  normalizeRelPath,
+  type ScopedCheckOptions,
+} from './shared.js'
 
 export type A11yRuleId =
   | 'icon-only-button-label'
@@ -16,57 +24,24 @@ export interface A11yViolation {
   message: string
 }
 
-export interface A11yGovernanceOptions {
+export interface A11yGovernanceOptions extends ScopedCheckOptions {
   /** Tag names checked for icon-only button accessible labels. Defaults to `['button', 'Button', 'AppButton']`. */
   buttonTags?: readonly string[]
   /** Tag names considered interactive for nested-interactive detection. Defaults to `['button', 'Button', 'AppButton', 'a', 'Link', 'NavLink']`. */
   interactiveTags?: readonly string[]
-  /** Forbid native HTML `title=` attributes (except on `<iframe>`). Defaults to `false`. */
+  /** Require keyboard-focusable `tabIndex` alongside `role` and keyboard handler on clickable non-interactive elements. Defaults to `true`. */
+  requireTabIndexOnClickable?: boolean
+  /** Forbid native HTML `title=` attributes (except on `<iframe>`) and imperative `.setAttribute('title', ...)`. Defaults to `false`. */
   forbidNativeTitle?: boolean
   /** Forbid nested `<TooltipProvider>` outside root shell files. Defaults to `false`. */
   forbidNestedTooltipProvider?: boolean
   /** Relative file paths permitted to mount the root `<TooltipProvider>`. */
   tooltipProviderRootFiles?: readonly string[]
-  /** Specific relative file paths (or suffixes) exempt from scanning. */
-  exemptFiles?: readonly string[]
 }
 
 const DEFAULT_BUTTON_TAGS = ['button', 'Button', 'AppButton'] as const
 const DEFAULT_INTERACTIVE_TAGS = ['button', 'Button', 'AppButton', 'a', 'Link', 'NavLink'] as const
 const CLICKABLE_NON_INTERACTIVE_TAGS = new Set(['div', 'span', 'tr', 'li'])
-
-function collectTsxFiles(dir: string): string[] {
-  const out: string[] = []
-  if (!fs.existsSync(dir)) return out
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const abs = path.join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...collectTsxFiles(abs))
-    else if (entry.isFile() && entry.name.endsWith('.tsx')) out.push(abs)
-  }
-  return out.sort()
-}
-
-function isExemptFile(relPath: string, exemptFiles: readonly string[]): boolean {
-  return exemptFiles.some((entry) => {
-    const clean = entry.replace(/\\/g, '/')
-    return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
-  })
-}
-
-function getTagName(tag: ts.JsxTagNameExpression): string {
-  if (ts.isIdentifier(tag)) return tag.text
-  if (ts.isPropertyAccessExpression(tag)) return tag.getText()
-  return ''
-}
-
-function getJsxAttribute(attributes: ts.JsxAttributes, name: string): ts.JsxAttribute | undefined {
-  for (const prop of attributes.properties) {
-    if (ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === name) {
-      return prop
-    }
-  }
-  return undefined
-}
 
 function hasSpreadAttribute(attributes: ts.JsxAttributes): boolean {
   return attributes.properties.some((prop) => ts.isJsxSpreadAttribute(prop))
@@ -80,6 +55,30 @@ function hasNonEmptyAttribute(attributes: ts.JsxAttributes, name: string): boole
   }
   if (ts.isJsxExpression(attr.initializer)) {
     return Boolean(attr.initializer.expression)
+  }
+  return false
+}
+
+function hasFocusableTabIndex(attributes: ts.JsxAttributes): boolean {
+  const attr = getJsxAttribute(attributes, 'tabIndex')
+  if (!attr?.initializer) return false
+  if (ts.isStringLiteral(attr.initializer)) {
+    const num = Number(attr.initializer.text)
+    return !Number.isNaN(num) && num >= 0
+  }
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    const expr = attr.initializer.expression
+    if (ts.isNumericLiteral(expr)) {
+      return Number(expr.text) >= 0
+    }
+    if (
+      ts.isPrefixUnaryExpression(expr) &&
+      expr.operator === ts.SyntaxKind.MinusToken &&
+      ts.isNumericLiteral(expr.operand)
+    ) {
+      return false
+    }
+    return true
   }
   return false
 }
@@ -151,7 +150,7 @@ function expressionHasAccessibleText(expr: ts.Expression): boolean {
 }
 
 function jsxSelfClosingHasAccessibleText(node: ts.JsxSelfClosingElement): boolean {
-  const tag = getTagName(node.tagName)
+  const tag = getJsxTagName(node.tagName)
   if (tag === 'img') {
     return hasNonEmptyAttribute(node.attributes, 'alt')
   }
@@ -165,7 +164,7 @@ function jsxSelfClosingHasAccessibleText(node: ts.JsxSelfClosingElement): boolea
 }
 
 function jsxElementHasAccessibleText(node: ts.JsxElement): boolean {
-  const tag = getTagName(node.openingElement.tagName)
+  const tag = getJsxTagName(node.openingElement.tagName)
   if (tag === 'svg') return false
   if (hasSrOnlyClass(node.openingElement.attributes)) {
     return jsxChildrenHaveAccessibleText(node.children)
@@ -194,22 +193,20 @@ function jsxChildrenHaveAccessibleText(children: ts.NodeArray<ts.JsxChild>): boo
 }
 
 export function checkA11yFile(relPath: string, content: string, options: A11yGovernanceOptions = {}): A11yViolation[] {
-  const normalized = relPath.replace(/\\/g, '/')
-  if (!normalized.endsWith('.tsx')) return []
-  if (/\.(test|spec)\.tsx$/.test(normalized) || normalized.startsWith('src/test/')) return []
-  if (normalized.startsWith('src/api/generated/')) return []
-  if (isExemptFile(normalized, options.exemptFiles ?? [])) return []
+  const normalized = normalizeRelPath(relPath)
+  if (!normalized.endsWith('.tsx') && !normalized.endsWith('.ts')) return []
+  if (isTestOrGeneratedFile(normalized)) return []
+  if (isExemptPath(normalized, options.exemptFiles ?? [])) return []
 
   const buttonTags = new Set(options.buttonTags ?? DEFAULT_BUTTON_TAGS)
   const interactiveTags = new Set(options.interactiveTags ?? DEFAULT_INTERACTIVE_TAGS)
+  const requireTabIndex = options.requireTabIndexOnClickable ?? true
   const forbidNativeTitle = options.forbidNativeTitle ?? false
   const forbidNestedTooltipProvider = options.forbidNestedTooltipProvider ?? false
-  const isTooltipProviderRoot = isExemptFile(normalized, options.tooltipProviderRootFiles ?? [])
+  const isTooltipProviderRoot = isExemptPath(normalized, options.tooltipProviderRootFiles ?? [])
 
-  const sf = ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const sf = createTsSourceFile(normalized, content)
   const violations: A11yViolation[] = []
-
-  const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
 
   function checkElement(
     node: ts.JsxElement | ts.JsxSelfClosingElement,
@@ -228,7 +225,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
           violations.push({
             rule: 'icon-only-button-label',
             file: normalized,
-            line: lineOf(node),
+            line: lineOfNode(sf, node),
             message: `Icon-only <${tag}> must provide aria-label, aria-labelledby, or sr-only text`,
           })
         }
@@ -240,7 +237,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       violations.push({
         rule: 'no-nested-interactive',
         file: normalized,
-        line: lineOf(node),
+        line: lineOfNode(sf, node),
         message: `Nested interactive element <${tag}> inside <${parentTag}> is forbidden`,
       })
     }
@@ -248,12 +245,17 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
     if (CLICKABLE_NON_INTERACTIVE_TAGS.has(tag) && getJsxAttribute(attributes, 'onClick')) {
       const hasRole = hasNonEmptyAttribute(attributes, 'role')
       const hasKeyboard = Boolean(getJsxAttribute(attributes, 'onKeyDown') || getJsxAttribute(attributes, 'onKeyUp'))
-      if (!hasRole || !hasKeyboard) {
+      const hasTabIndex = !requireTabIndex || hasFocusableTabIndex(attributes)
+      if (!hasRole || !hasKeyboard || !hasTabIndex) {
+        const missing: string[] = []
+        if (!hasRole) missing.push('role')
+        if (!hasKeyboard) missing.push('onKeyDown/onKeyUp')
+        if (!hasTabIndex) missing.push('focusable tabIndex (e.g. tabIndex={0})')
         violations.push({
           rule: 'no-clickable-non-interactive',
           file: normalized,
-          line: lineOf(node),
-          message: `Clickable <${tag}> must declare explicit role and keyboard handler (onKeyDown/onKeyUp), or use <button>`,
+          line: lineOfNode(sf, node),
+          message: `Clickable <${tag}> must declare ${missing.join(', ')}, or use <button>`,
         })
       }
     }
@@ -262,7 +264,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       violations.push({
         rule: 'no-native-title',
         file: normalized,
-        line: lineOf(node),
+        line: lineOfNode(sf, node),
         message: `Native title= attribute on <${tag}> is forbidden; use <AppActionTooltip /> or <Tooltip /> instead`,
       })
     }
@@ -275,15 +277,34 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
       violations.push({
         rule: 'no-nested-tooltip-provider',
         file: normalized,
-        line: lineOf(node),
+        line: lineOfNode(sf, node),
         message: `Redundant <${tag}> outside root shell; mount a single TooltipProvider at the application root`,
       })
     }
   }
 
   function visit(node: ts.Node, interactiveAncestors: string[]) {
+    if (
+      forbidNativeTitle &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'setAttribute' &&
+      node.arguments.length >= 1
+    ) {
+      const firstArg = getStaticStringLiteral(node.arguments[0])
+      if (firstArg?.toLowerCase() === 'title') {
+        violations.push({
+          rule: 'no-native-title',
+          file: normalized,
+          line: lineOfNode(sf, node),
+          message:
+            "Imperative .setAttribute('title', ...) is forbidden; use <AppActionTooltip /> or <Tooltip /> instead",
+        })
+      }
+    }
+
     if (ts.isJsxElement(node)) {
-      const tag = getTagName(node.openingElement.tagName)
+      const tag = getJsxTagName(node.openingElement.tagName)
       const attrs = node.openingElement.attributes
       checkElement(node, tag, attrs, interactiveAncestors)
 
@@ -299,7 +320,7 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
     }
 
     if (ts.isJsxSelfClosingElement(node)) {
-      const tag = getTagName(node.tagName)
+      const tag = getJsxTagName(node.tagName)
       checkElement(node, tag, node.attributes, interactiveAncestors)
       ts.forEachChild(node, (child) => visit(child, interactiveAncestors))
       return
@@ -313,10 +334,13 @@ export function checkA11yFile(relPath: string, content: string, options: A11yGov
 }
 
 export function checkA11yGovernance(frontendRoot: string, options: A11yGovernanceOptions = {}): A11yViolation[] {
-  const srcDir = path.join(frontendRoot, 'src')
+  const files = collectScopedFiles(frontendRoot, 'src', {
+    extensions: ['.tsx', '.ts'],
+    files: options.files,
+  })
   const violations: A11yViolation[] = []
-  for (const abs of collectTsxFiles(srcDir)) {
-    const rel = path.relative(frontendRoot, abs).split(path.sep).join('/')
+  for (const abs of files) {
+    const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     const content = fs.readFileSync(abs, 'utf8')
     violations.push(...checkA11yFile(rel, content, options))
   }

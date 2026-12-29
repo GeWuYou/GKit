@@ -162,6 +162,9 @@ export function collectTsSourceFiles(dir: string): string[] {
 export function matchesAnyPath(relPath: string, patterns: readonly string[]): boolean {
   return patterns.some((entry) => {
     const clean = entry.replace(/\\/g, '/')
+    if (clean.endsWith('/')) {
+      return relPath.startsWith(clean) || relPath.includes(`/${clean}`)
+    }
     return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
   })
 }

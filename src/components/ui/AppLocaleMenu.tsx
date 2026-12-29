@@ -15,27 +15,33 @@ export interface LocaleOption<T extends string = string> {
   label: string
 }
 
+export const DEFAULT_LOCALE_OPTIONS: readonly LocaleOption<'en' | 'zh-CN'>[] = [
+  { value: 'en', label: 'English' },
+  { value: 'zh-CN', label: '简体中文' },
+]
+
 export interface AppLocaleMenuProps<T extends string = string> {
   locale: T
-  options: readonly LocaleOption<T>[]
+  options?: readonly LocaleOption<T>[]
   onLocaleChange: (next: T) => void
-  label: string
+  label?: string
   triggerClassName?: string
   align?: 'start' | 'center' | 'end'
 }
 
 /**
- * Controlled interface locale switcher dropdown menu with radio selection and tooltip.
+ * Controlled interface locale switcher dropdown menu with radio selection, default EN/ZH presets, and tooltip.
  */
 export function AppLocaleMenu<T extends string = string>({
   locale,
   options,
   onLocaleChange,
-  label,
+  label = 'Language',
   triggerClassName,
   align = 'end',
 }: AppLocaleMenuProps<T>) {
   const [open, setOpen] = useState(false)
+  const resolvedOptions = (options ?? DEFAULT_LOCALE_OPTIONS) as readonly LocaleOption<T>[]
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -48,7 +54,7 @@ export function AppLocaleMenu<T extends string = string>({
       </Tooltip>
       <DropdownMenuContent align={align} className="min-w-[9rem]">
         <DropdownMenuRadioGroup value={locale} onValueChange={(v) => onLocaleChange(v as T)}>
-          {options.map((opt) => (
+          {resolvedOptions.map((opt) => (
             <DropdownMenuRadioItem key={opt.value} value={opt.value}>
               {opt.label}
             </DropdownMenuRadioItem>

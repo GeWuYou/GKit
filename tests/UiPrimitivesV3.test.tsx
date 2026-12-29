@@ -172,7 +172,7 @@ describe('GKit v0.3.0 UI Primitives & Aruhaia Ports', () => {
     fireEvent.keyDown(window, { ctrlKey: true, key: 'k' })
     expect(onOpen).toHaveBeenCalledTimes(1)
 
-    const search = screen.getByRole('textbox')
+    const search = screen.getByRole('combobox')
     fireEvent.keyDown(search, { key: 'ArrowDown' })
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(onSelectSecond).toHaveBeenCalledTimes(1)

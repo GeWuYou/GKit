@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useMediaQuery } from './useMediaQuery.js'
 
 export const CONTAINER_BREAKPOINTS = {
@@ -29,17 +29,22 @@ function readObservedWidth(entry: ResizeObserverEntry | undefined, element: Elem
   return domRectWidth > 0 ? domRectWidth : 0
 }
 
+function isElementRef(target: RefObject<Element | null> | Element | null): target is RefObject<Element | null> {
+  return target !== null && typeof target === 'object' && 'current' in target
+}
+
 /**
  * Observes a container element's inline width via `ResizeObserver` and classifies it into
- * `'compact' | 'comfortable' | 'spacious'`. Gracefully retains `fallback` when `ResizeObserver`
- * is unavailable or when layout measurements are 0 (e.g. jsdom/happy-dom or detached trees).
+ * `'compact' | 'comfortable' | 'spacious'`. Accepts either a `RefObject<Element | null>` or
+ * a direct `Element | null` (e.g. captured via callback ref so conditional mounts always attach).
  */
 export function useContainerDensity(
-  ref: RefObject<Element | null>,
+  target: RefObject<Element | null> | Element | null,
   fallback: ContainerDensity = 'comfortable',
 ): ContainerDensity {
   const [density, setDensity] = useState<ContainerDensity>(fallback)
   const hasMeasuredRef = useRef(false)
+  const observedEl = isElementRef(target) ? target.current : target
 
   useEffect(() => {
     if (!hasMeasuredRef.current) {
@@ -48,7 +53,7 @@ export function useContainerDensity(
   }, [fallback])
 
   useEffect(() => {
-    const el = ref.current
+    const el = isElementRef(target) ? target.current : target
     if (!el) return
 
     const initialWidth = readObservedWidth(undefined, el)
@@ -69,9 +74,29 @@ export function useContainerDensity(
     observer.observe(el)
 
     return () => observer.disconnect()
-  }, [ref])
+  }, [target, observedEl])
 
   return density
+}
+
+export interface UseContainerDensityRefResult<T extends Element = HTMLElement> {
+  ref: (node: T | null) => void
+  density: ContainerDensity
+}
+
+/**
+ * Callback-ref variant of `useContainerDensity` that reliably attaches `ResizeObserver`
+ * even when the target container mounts conditionally after loading states.
+ */
+export function useContainerDensityRef<T extends Element = HTMLElement>(
+  fallback: ContainerDensity = 'comfortable',
+): UseContainerDensityRefResult<T> {
+  const [node, setNode] = useState<T | null>(null)
+  const ref = useCallback((el: T | null) => {
+    setNode(el)
+  }, [])
+  const density = useContainerDensity(node, fallback)
+  return { ref, density }
 }
 
 /**

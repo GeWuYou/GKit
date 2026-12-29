@@ -22,7 +22,7 @@ type TagErrorKind = 'length' | 'duplicate' | 'limit' | null
 
 /**
  * IME-safe editable tag/chip input with validation feedback and clickable suggestions,
- * ported from Aruhaia's AppTagInput.
+ * with keyboard entry, validation, and suggestion chips.
  */
 export function AppTagInput({
   value,

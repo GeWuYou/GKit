@@ -5,6 +5,7 @@ import { Button } from './Button.js'
 
 export interface StickyFormSaveBarProps {
   visible: boolean
+  ariaLabel?: string
   versionLabel?: string
   statusLabel?: string
   statusTone?: 'warning' | 'info' | 'danger'
@@ -21,6 +22,7 @@ export interface StickyFormSaveBarProps {
 
 export function StickyFormSaveBar({
   visible,
+  ariaLabel,
   versionLabel,
   statusLabel,
   statusTone = 'warning',
@@ -39,9 +41,10 @@ export function StickyFormSaveBar({
   return (
     <div
       role="region"
+      aria-label={ariaLabel ?? statusLabel ?? saveLabel}
       aria-live="polite"
       className={cn(
-        'sticky bottom-0 z-20 -mx-3 sm:-mx-5 lg:-mx-7 mt-4 border-t border-[var(--app-border)] bg-[var(--app-header-bg)] backdrop-blur-md px-3 sm:px-5 lg:px-7 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--app-shadow-header)]',
+        'sticky bottom-0 z-[var(--app-z-sticky)] -mx-3 sm:-mx-6 lg:-mx-8 mt-4 border-t border-[var(--app-border)] bg-[var(--app-header-bg)] backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--app-shadow-header)]',
         className,
       )}
     >

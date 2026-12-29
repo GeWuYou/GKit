@@ -5,19 +5,24 @@ export { AppPagination, buildPaginationTokens, type AppPaginationProps, type Pag
 export { AppSelect, EMPTY_SENTINEL, type AppSelectProps, type SelectLayout, type SelectOption } from './AppSelect.js'
 export { AppCheckbox, type AppCheckboxProps } from './AppCheckbox.js'
 export { AppSlider, type AppSliderProps } from './AppSlider.js'
+export { AppAvatar, type AppAvatarProps, type AppAvatarSize, type AppAvatarStatus } from './AppAvatar.js'
+export { AppearanceScope, type AppearanceScopeProps } from './AppearanceScope.js'
 export { Button, buttonVariants, type ButtonProps } from './Button.js'
 export { Badge, badgeVariants, type BadgeProps } from './Badge.js'
 export {
   Card,
+  CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardContent,
   DomainCard,
   type CardTitleProps,
   type DomainCardProps,
 } from './Card.js'
 export {
+  AppDrawer,
   ConfirmDialog,
+  ConfirmDialogProvider,
   Dialog,
   DialogBody,
   DialogClose,
@@ -27,11 +32,17 @@ export {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  useConfirm,
+  type AppDrawerProps,
   type ConfirmDialogProps,
+  type ConfirmDialogProviderProps,
+  type ConfirmFn,
+  type ConfirmOptions,
   type DialogBodyProps,
   type DialogContentProps,
   type DialogFooterProps,
   type DialogHeaderProps,
+  type DialogMotion,
   type DialogSize,
 } from './Dialog.js'
 export {
@@ -43,6 +54,11 @@ export {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  type DropdownMenuContentProps,
+  type DropdownMenuItemProps,
+  type DropdownMenuLabelProps,
+  type DropdownMenuRadioItemProps,
+  type DropdownMenuSeparatorProps,
 } from './DropdownMenu.js'
 export { AppActionTooltip, DEFAULT_ACTION_TOOLTIP_DELAY_MS, type AppActionTooltipProps } from './AppActionTooltip.js'
 export { AppIdentifier, abbreviateIdentifier, type AppIdentifierProps } from './AppIdentifier.js'
@@ -72,18 +88,37 @@ export {
   Tooltip,
   TooltipProvider,
   type EmptyStateProps,
+  type InputProps,
+  type LabelProps,
   type PageHeaderProps,
+  type SwitchProps,
+  type TabsContentProps,
+  type TextareaProps,
   type TooltipProps,
 } from './Controls.js'
 export { AppToastBanner, type AppToastBannerProps, type ToastMessage } from './AppToastBanner.js'
+export {
+  AppToaster,
+  ToastProvider,
+  useToastQueue,
+  type AppToasterProps,
+  type EnqueueToastOptions,
+  type ToastAction,
+  type ToastEntry,
+  type ToastKind,
+  type ToastProviderProps,
+  type ToastQueueContextValue,
+} from './ToastProvider.js'
 export {
   ACCENT_SWATCHES,
   AppAppearanceMenu,
   type AccentPreset,
   type AppAppearanceMenuProps,
+  type AppearancePageTabsToggle,
+  type AppearanceSurfaceToggle,
   type ThemeMode,
 } from './AppAppearanceMenu.js'
-export { AppLocaleMenu, type AppLocaleMenuProps, type LocaleOption } from './AppLocaleMenu.js'
+export { AppLocaleMenu, DEFAULT_LOCALE_OPTIONS, type AppLocaleMenuProps, type LocaleOption } from './AppLocaleMenu.js'
 export {
   AppConnectionStatusBadge,
   type AppConnectionStatusBadgeProps,
@@ -106,7 +141,7 @@ export {
   type StageProgressStatus,
   type StageProgressStep,
 } from './AppStageProgress.js'
-export { AppErrorBoundary, type AppErrorBoundaryProps } from './AppErrorBoundary.js'
+export { AppErrorBoundary, type AppErrorBoundaryFallbackProps, type AppErrorBoundaryProps } from './AppErrorBoundary.js'
 export { AppStatCard, type AppStatCardProps, type AppStatCardValueEmphasis } from './AppStatCard.js'
 export { AppCodeBlock, type AppCodeBlockProps } from './AppCodeBlock.js'
 export { AppFormValidationFeedback, type AppFormValidationFeedbackProps } from './AppFormValidationFeedback.js'

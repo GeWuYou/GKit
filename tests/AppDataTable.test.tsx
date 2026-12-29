@@ -93,13 +93,27 @@ describe('AppDataTable', () => {
     expect(container.querySelector('tbody')?.className).toContain('opacity-65')
   })
 
-  it('slices client pagination, applies row class/data attributes, and handles row clicks with index', () => {
+  it('slices client pagination, mounts single DOM branch (table or cards), and guards interactive children onRowClick', () => {
     const onRowClick = vi.fn()
     const onPageChange = vi.fn()
+    const onInlineAction = vi.fn()
 
-    render(
+    const colsWithBtn: DataTableColumn<RowItem>[] = [
+      ...COLUMNS,
+      {
+        key: 'act',
+        label: 'Action',
+        render: (r) => (
+          <button type="button" onClick={() => onInlineAction(r.id)}>
+            Inspect {r.name}
+          </button>
+        ),
+      },
+    ]
+
+    const { rerender } = render(
       <AppDataTable
-        columns={COLUMNS}
+        columns={colsWithBtn}
         rows={ROWS}
         rowKey={(r) => r.id}
         renderMobileCard={(r) => <div>Mobile {r.name}</div>}
@@ -116,8 +130,8 @@ describe('AppDataTable', () => {
       />,
     )
 
-    expect(screen.getByTestId('items-mobile-cards')).toHaveTextContent('Mobile Alpha')
-    expect(screen.getByTestId('items-mobile-cards')).not.toHaveTextContent('Mobile Gamma')
+    // Desktop table mode does NOT dual-mount mobile cards
+    expect(screen.queryByTestId('items-mobile-cards')).toBeNull()
 
     const rows = screen.getAllByRole('row')
     // 1 header row + 2 data rows
@@ -126,8 +140,35 @@ describe('AppDataTable', () => {
     expect(rows[2]).toHaveAttribute('data-row-id', '2')
     expect(rows[2]).toHaveAttribute('data-status', 'paused')
 
-    fireEvent.click(rows[2])
+    // Clicking an inline button inside a cell must NOT fire onRowClick
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Beta' }))
+    expect(onInlineAction).toHaveBeenCalledWith('2')
+    expect(onRowClick).not.toHaveBeenCalled()
+
+    // Clicking the row itself fires onRowClick
+    fireEvent.click(rows[2]!)
     expect(onRowClick).toHaveBeenCalledWith(ROWS[1], 1)
+
+    // Cards mode mounts ONLY mobile cards and NOT desktop table
+    rerender(
+      <AppDataTable
+        viewMode="cards"
+        columns={colsWithBtn}
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        renderMobileCard={(r) => <div>Mobile {r.name}</div>}
+        mobileCardsTestId="items-mobile-cards"
+        pagination={{
+          mode: 'client',
+          page: 1,
+          pageSize: 2,
+          onPageChange,
+        }}
+      />,
+    )
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByTestId('items-mobile-cards')).toHaveTextContent('Mobile Alpha')
+    expect(screen.getByTestId('items-mobile-cards')).not.toHaveTextContent('Mobile Gamma')
   })
 
   it('supports selection with tri-state header, Shift-range, rowCheckable, preserveOffPage, and mobile select-all strip', () => {
@@ -139,16 +180,30 @@ describe('AppDataTable', () => {
       { id: '4', name: 'Delta', status: 'ready' },
     ]
 
-    function Harness({ preserveOffPage = true }: { preserveOffPage?: boolean }) {
+    function Harness({
+      preserveOffPage = true,
+      viewMode = 'table',
+    }: {
+      preserveOffPage?: boolean
+      viewMode?: 'table' | 'cards'
+    }) {
       const [selected, setSelected] = useState<DataTableRowKey[]>(['off-page-99'])
       return (
         <div>
           <span data-testid="selected-keys">{selected.join(',')}</span>
           <AppDataTable
+            viewMode={viewMode}
             columns={COLUMNS}
             rows={rows}
             rowKey={(r) => r.id}
-            renderMobileCard={(r) => <div>{r.name}</div>}
+            renderMobileCard={(r, _i, ctx) => (
+              <div>
+                <span>{r.name}</span>
+                <button type="button" onClick={() => ctx.toggleSelected()}>
+                  Toggle {r.name}
+                </button>
+              </div>
+            )}
             mobileCardsTestId="sel-mobile"
             onRowClick={onRowClick}
             selection={{
@@ -164,15 +219,10 @@ describe('AppDataTable', () => {
       )
     }
 
-    const { rerender } = render(<Harness preserveOffPage />)
+    const { rerender } = render(<Harness preserveOffPage viewMode="table" />)
     const table = screen.getByRole('table')
     const headerCheckbox = within(table).getByRole('checkbox', { name: 'Select all items' })
     expect(headerCheckbox).toHaveAttribute('aria-checked', 'false')
-
-    // Mobile select-all strip displays selected count from off-page selection
-    const mobileStrip = screen.getByTestId('sel-mobile-select-all')
-    expect(mobileStrip).toHaveTextContent('Select all items')
-    expect(mobileStrip).toHaveTextContent('1')
 
     // Locked row checkbox is disabled
     expect(within(table).getByRole('checkbox', { name: 'Select Beta' })).toBeDisabled()
@@ -192,10 +242,18 @@ describe('AppDataTable', () => {
     fireEvent.click(headerCheckbox)
     expect(screen.getByTestId('selected-keys')).toHaveTextContent('off-page-99')
 
+    // Mobile cards mode renders select-all strip & passes selection ctx to renderMobileCard
+    rerender(<Harness preserveOffPage viewMode="cards" />)
+    const mobileStrip = screen.getByTestId('sel-mobile-select-all')
+    expect(mobileStrip).toHaveTextContent('Select all items')
+    expect(mobileStrip).toHaveTextContent('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Alpha' }))
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('off-page-99,1')
+
     // With preserveOffPage=false, toggling a row drops off-page keys
-    rerender(<Harness preserveOffPage={false} />)
-    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alpha' }))
-    expect(screen.getByTestId('selected-keys')).toHaveTextContent('1')
+    rerender(<Harness preserveOffPage={false} viewMode="table" />)
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Gamma' }))
+    expect(screen.getByTestId('selected-keys')).toHaveTextContent('1,3')
   })
 
   it('supports expandable rows, sortable columns with custom headerRender, and isRowActive highlight', () => {
@@ -240,10 +298,12 @@ describe('AppDataTable', () => {
     render(<ExpandHarness />)
     const table = screen.getByRole('table')
 
-    // Sortable column has aria-sort="ascending" and custom headerRender
+    // Sortable column has aria-sort="ascending" and custom headerRender (uses sr-only hint instead of aria-description)
     const nameHeader = within(table).getByTestId('custom-name-hdr').closest('th')
     expect(nameHeader).toHaveAttribute('aria-sort', 'ascending')
-    fireEvent.click(within(table).getByRole('button', { name: 'Item Name' }))
+    const sortBtn = within(table).getByRole('button', { name: /Item Name/ })
+    expect(sortBtn).not.toHaveAttribute('aria-description')
+    fireEvent.click(sortBtn)
     expect(onSortChange).toHaveBeenCalledWith('name', 'desc')
 
     // Row 2 has active highlight attribute

@@ -1,6 +1,6 @@
 # @gewuyou/gkit-ui
 
-Shared React 19 workbench UI primitives, responsive data table kit, overflow-aware horizontal scroll & tab strips, semantic design tokens, and frontend governance checks.
+Shared, product-neutral React 19 workbench UI primitives, responsive data table kit, shell & tabs infrastructure, scoped keyboard shortcuts, realtime SSE & live-refresh runtimes, WCAG AA theme contrast utilities, design tokens, and unified frontend governance checks.
 
 ## Installation
 
@@ -11,7 +11,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 ```json
 {
   "dependencies": {
-    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.2.0/gewuyou-gkit-ui-0.2.0.tgz"
+    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.6.0/gewuyou-gkit-ui-0.6.0.tgz"
   }
 }
 ```
@@ -19,12 +19,10 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 Or install via Bun / npm:
 
 ```bash
-bun add https://github.com/GeWuYou/GKit/releases/download/v0.2.0/gewuyou-gkit-ui-0.2.0.tgz
+bun add https://github.com/GeWuYou/GKit/releases/download/v0.6.0/gewuyou-gkit-ui-0.6.0.tgz
 ```
 
 Every GitHub Release includes `gewuyou-gkit-ui-<version>.tgz`, `SHA256SUMS.txt`, and `release-manifest.json`.
-
-> **Optional npm Registry:** When npm publishing is enabled for a release, the same package version is published as `@gewuyou/gkit-ui` on npmjs.org.
 
 ### Peer Dependencies
 
@@ -34,43 +32,54 @@ Install React 19 and `lucide-react` in your application:
 bun add react react-dom lucide-react
 ```
 
-If you run AST-based governance checks (`select-layout`, `skeleton`, `a11y`), ensure `typescript >= 5.5.0` is installed in your workspace.
+If you run AST-based or CSS-based governance checks (`gkit-check` / `@gewuyou/gkit-ui/checks`), ensure `typescript >= 5.5.0` and `css-tree >= 2.0.0` are installed in your workspace devDependencies.
 
 ## Tailwind CSS v4 Setup
 
-`@gewuyou/gkit-ui` ships uncompiled Tailwind utility classes in ESM `dist/` files alongside CSS design tokens and base workbench styles.
+`@gewuyou/gkit-ui` ships uncompiled Tailwind utility classes in ESM `dist/` files alongside `@layer base` / `@layer components` CSS stylesheets and three-layer design tokens (`Primitive -> Semantic -> Component`).
 
 In your application's `src/index.css`:
 
 ```css
 @import 'tailwindcss';
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
 @import '@gewuyou/gkit-ui/tokens.css';
 @import '@gewuyou/gkit-ui/styles.css';
 @source '../node_modules/@gewuyou/gkit-ui/dist';
 ```
 
-### Theme & Accent Presets
+### Theme, Accent, Scoped Appearance & Calibrated Neutral Surfaces
 
-Toggle dark mode via `:root[data-theme='dark']` (or `:root.dark`) and switch accent presets via `:root[data-accent='cobalt' | 'sakura' | 'astral' | 'emerald']`.
+- Toggle dark mode via `:root[data-theme='dark']` (or `:root.dark`), or isolate subtrees with `<AppearanceScope theme="dark" accent="emerald" surface="calibrated" density="compact">`.
+- Switch accent presets via `data-accent="cobalt" | "sakura" | "astral" | "emerald"`.
+- Enable the **calibrated neutral surface contract** (`data-surface="calibrated"` or `<AppearanceScope surface="calibrated">`) for color-critical inspection views: disables `.app-canvas-bg` radial washes and enforces D65 achromatic neutral grays (`#181818`/`#212121`/`#2b2b2b`/`#383838` dark; `#ececec`/`#f7f7f7` light).
+- Prevent theme flash-of-unstyled-content by injecting `createAppearanceBootstrapScript({ storagePrefix: 'app' })` from `@gewuyou/gkit-ui/theme` into `<head>`.
 
 ## Quick Start
 
-Wrap your application with `WorkbenchUiProvider` (optional — components gracefully fall back to English defaults without a provider):
+Wrap your application root with `WorkbenchUiProvider` (mounts a single shared Radix `<TooltipProvider>`, auto-installs multi-pointer press feedback `[data-app-pressing]`, and supports open BCP-47 locale catalogs):
 
 ```tsx
 import {
   AppDataTable,
-  AppListFilterToolbar,
-  AppListPanel,
-  AppSelect,
-  WorkbenchTabStrip,
+  AppToaster,
+  AppWorkbenchShell,
+  ConfirmDialogProvider,
+  ShortcutProvider,
+  ToastProvider,
   WorkbenchUiProvider,
 } from '@gewuyou/gkit-ui'
 
 export function App() {
   return (
-    <WorkbenchUiProvider locale="en">
-      {/* Your workbench shell and views */}
+    <WorkbenchUiProvider locale="en" storagePrefix="my_app">
+      <ShortcutProvider>
+        <ConfirmDialogProvider>
+          <ToastProvider renderToaster>
+            {/* Your workbench shell and views */}
+          </ToastProvider>
+        </ConfirmDialogProvider>
+      </ShortcutProvider>
     </WorkbenchUiProvider>
   )
 }
@@ -80,41 +89,36 @@ export function App() {
 
 | Entrypoint | Description |
 | :--- | :--- |
-| `@gewuyou/gkit-ui` | `WorkbenchUiProvider`, `cn`, `formatNumber`, hooks (`useDeferredPending`, `usePageBounds`, `useCopyWithFeedback`), UI primitives (`AppActionTooltip`, `AppIdentifier`, `AppErrorFeedback`, `StatusPage`, `AppSkeletonSection`, `AppDataLoading`, ...), and Data Table Kit (`AppDataTable`, `AppFloatingBatchBar`, `AppRowActions`, `AppItemActionsMenu`, `AppRefreshActions`, ...) |
-| `@gewuyou/gkit-ui/tokens.css` | Light/dark semantic tokens, 4 accent presets, shadows, motion, and control geometry |
-| `@gewuyou/gkit-ui/styles.css` | Root viewport lock, horizontal scroll edge fades, surfaces, and Radix motion keyframes |
-| `@gewuyou/gkit-ui/checks` | Programmatic governance checks (`runScrollbarGovernance`, `runSelectLayoutGovernance`, `checkSkeletonGovernance`, `runUiGovernance`, `checkThemeTokenGovernance`, `checkA11yGovernance`, `runAllGovernanceChecks`) |
-| `gkit-check` (CLI bin) | Run all or selected governance checks from the command line (`gkit-check --help`) |
+| `@gewuyou/gkit-ui` | Full re-export of providers, UI primitives, data table kit, workbench shell & tabs, platform runtimes (press feedback, shortcuts, route scroll, unsaved changes), hooks, theme utilities, and realtime SSE/live-refresh |
+| `@gewuyou/gkit-ui/primitives` | UI primitives (`Button`, `Card`, `Dialog`, `AppDrawer`, `ConfirmDialog`, `ConfirmDialogProvider`, `ToastProvider`, `AppToaster`, `AppAvatar`, `AppearanceScope`, `AppSelect`, `AppCheckbox`, `AppCommandPalette`, `AppSegmentedControl`, `AppActionTooltip`, `WorkbenchTabStrip`, ...) |
+| `@gewuyou/gkit-ui/data` | `AppDataTable` (single conditional DOM mount), `useDataTableSelection` (cross-page row snapshot cache), `AppFloatingBatchBar`, `AppFloatingBatchDock`, `useLoadingRows`, `AppListPanel`, `AppListFilterToolbar`, `AppTableColumnSettings`, ... |
+| `@gewuyou/gkit-ui/hooks` | `useDeferredPending`, `usePageBounds`, `useCopyWithFeedback`, `useMediaQuery` (`useSyncExternalStore`), `useContainerDensity`, `useContainerDensityRef`, `useLoadingRows` |
+| `@gewuyou/gkit-ui/realtime` | Zero-dep Fetch SSE (`connectEventStream` / `createEventStream` with `Retry-After`, 64KiB frame cap, 45s watchdog, visibility pause/resume, generation cancellation, topic debounce) and edit-protected `<LiveRefreshProvider>` |
+| `@gewuyou/gkit-ui/theme` | WCAG AA contrast utilities (`relativeLuminance`, `contrastRatio`, `readableColor`, `softPrimaryRamp`, `auditThemeContrast`) and `createAppearanceBootstrapScript` |
+| `@gewuyou/gkit-ui/vite` | `createWorkbenchManualChunks` vendor chunking preset for Vite/Rollup |
+| `@gewuyou/gkit-ui/checks` | Programmatic governance checks (6 upgraded core checks + 9 unified config-driven checks + parallel runner) |
+| `@gewuyou/gkit-ui/tokens.css` | Three-layer tokens, Z-index ladder, density/touch-target/page-pad tokens, light/dark modes, 4 accents, calibrated neutral surfaces, and `[data-appearance-scope]` |
+| `@gewuyou/gkit-ui/styles.css` | `@layer base` / `@layer components` resets & surfaces, dark `:autofill` masking, `prefers-reduced-transparency`, `forced-colors`, `prefers-reduced-motion`, horizontal scroll masks, and Radix motion keyframes |
+| `gkit-check` (CLI bin) | Run all or selected governance checks (`gkit-check --help`, `--config`, `--files-json`, `--json`) |
 
-## Governance Checks CLI
+## Governance Checks CLI (`gkit-check` v2)
 
 ```bash
 bunx gkit-check
-bunx gkit-check scrollbar select-layout skeleton theme-tokens a11y --root ./frontend
-bunx gkit-check --config ./gkit.checks.json --json
+bunx gkit-check scrollbar select-layout skeleton theme-tokens a11y design-tokens boundaries file-size --root ./frontend
+bunx gkit-check --config ./gkit.checks.json --files-json ./changed-files.json --json
 ```
 
-Configurable via `gkit.checks.json`:
+Includes the 6 upgraded core checks (`scrollbar`, `select-layout`, `skeleton`, `ui`, `theme-tokens`, `a11y`) plus 9 unified config-driven checks (`design-tokens`, `boundaries`, `file-size`, `i18n`, `performance-budget`, `mock-exclusion`, `interaction`, `button-layout`, `dialog-feedback`).
 
-```json
-{
-  "exemptFiles": [],
-  "allowInputTypes": [],
-  "exemptColorDirs": [],
-  "includeGKitBaseTokens": true,
-  "requireLocalSkeletonFile": false
-}
-```
-
-## Development
+## Development & QA
 
 ```bash
 bun install
-bun run typecheck
-bun run lint
-bun run format:check
-bun run test
-bun run build
+bun run check:all
+bun run storybook
+bun run build-storybook && bun run test:e2e
+npm pack --dry-run
 ```
 
 ## License

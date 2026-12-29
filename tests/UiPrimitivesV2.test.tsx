@@ -23,9 +23,11 @@ describe('AppActionTooltip', () => {
   it('opens on mouse hover after delay, ignores touch pointer, and dismisses on click/Escape/scroll', () => {
     vi.useFakeTimers()
     render(
-      <AppActionTooltip content="Delete item" delayMs={150}>
-        <Button type="button">Delete</Button>
-      </AppActionTooltip>,
+      <WorkbenchUiProvider>
+        <AppActionTooltip content="Delete item" delayMs={150}>
+          <Button type="button">Delete</Button>
+        </AppActionTooltip>
+      </WorkbenchUiProvider>,
     )
 
     const trigger = screen.getByRole('button', { name: 'Delete' })

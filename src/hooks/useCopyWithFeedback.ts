@@ -49,8 +49,11 @@ export function useCopyWithFeedback(options: UseCopyWithFeedbackOptions = {}): U
   const mountedRef = useRef(true)
   const onSuccessRef = useRef(options.onSuccess)
   const onErrorRef = useRef(options.onError)
-  onSuccessRef.current = options.onSuccess
-  onErrorRef.current = options.onError
+
+  useEffect(() => {
+    onSuccessRef.current = options.onSuccess
+    onErrorRef.current = options.onError
+  }, [options.onSuccess, options.onError])
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {

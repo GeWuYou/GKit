@@ -11,7 +11,7 @@ export interface AppDataTableSort {
 
 export interface DataTableHeaderProps<T> {
   columns: readonly DataTableColumn<T>[]
-  selectionCtrl: DataTableSelectionController | null
+  selectionCtrl: DataTableSelectionController<T> | null
   selectAllLabel: string
   hasExpandable: boolean
   sort?: AppDataTableSort
@@ -63,6 +63,7 @@ export function DataTableHeader<T>({
               : 'none'
             : undefined
           const headerContent = col.headerRender ? col.headerRender() : col.label
+          const nextSortHint = nextDirection === 'asc' ? sortAscendingLabel : sortDescendingLabel
 
           return (
             <th
@@ -78,7 +79,6 @@ export function DataTableHeader<T>({
               {isSortable ? (
                 <button
                   type="button"
-                  aria-description={nextDirection === 'asc' ? sortAscendingLabel : sortDescendingLabel}
                   onClick={() => onSortChange?.(col.key, nextDirection)}
                   className={cn(
                     'inline-flex items-center gap-1 font-semibold hover:text-[var(--app-fg)] transition-colors cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
@@ -87,6 +87,7 @@ export function DataTableHeader<T>({
                   )}
                 >
                   <span>{headerContent}</span>
+                  <span className="sr-only"> ({nextSortHint})</span>
                   {isSorted ? (
                     sort.direction === 'asc' ? (
                       <ArrowUp className="h-3.5 w-3.5 text-[var(--app-primary-text)]" aria-hidden="true" />

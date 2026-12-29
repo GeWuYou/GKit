@@ -1,18 +1,54 @@
 /*
- * @gewuyou/gkit-ui Design Tokens
- * Three-layer authority (Primitive -> Semantic -> Component):
- * airy light default, deep navy-slate dark mode, dual-layer elevation shadows,
- * and 4 curated accent presets (cobalt, sakura, astral, emerald) via color-mix.
+ * @gewuyou/gkit-ui Design Tokens (v0.6.0)
+ * Three-layer authority: Primitive -> Semantic -> Component.
+ * Supports light/dark modes, 4 accent presets (cobalt, sakura, astral, emerald),
+ * calibrated D65 neutral surfaces ([data-surface='calibrated']), density modes,
+ * Z-index elevation ladder, and isolated [data-appearance-scope] subtrees.
  */
 
 :root {
   color-scheme: light;
 
-  /* Typography */
+  /* ── Layer 1: Primitive Scale & Geometry ─────────────────────────────────── */
   --app-font-ui:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --app-font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+  /* Radius Scale */
+  --app-radius-xs: 0.25rem;
+  --app-radius-sm: 0.375rem;
+  --app-radius-md: 0.5rem;
+  --app-radius-control: 0.5rem;
+  --app-radius-surface: 0.75rem;
+  --app-radius-lg: 1rem;
+  --app-radius-xl: 1.25rem;
+  --app-radius-full: 9999px;
+
+  /* Control Geometry, Touch Targets & Page Padding */
+  --app-control-h-sm: 2rem;
+  --app-control-h-md: 2.25rem;
+  --app-control-h-lg: 2.5rem;
+  --app-touch-target-sm: 2.25rem;
+  --app-touch-target: 2.75rem;
+  --app-page-pad-x: 1rem;
+  --app-page-pad-y: 1rem;
+
+  /* Density Tokens (default: comfortable) */
+  --app-density-gap: 1rem;
+  --app-density-pad: 1rem;
+  --app-density-row-py: 0.875rem;
+
+  /* Z-Index Elevation Ladder */
+  --app-z-base: 0;
+  --app-z-sticky: 20;
+  --app-z-dock: 30;
+  --app-z-overlay: 40;
+  --app-z-modal: 50;
+  --app-z-popover: 60;
+  --app-z-toast: 70;
+  --app-z-tooltip: 80;
+  --app-z-skip-link: 100;
 
   /* Workbench Layout Geometry */
   --app-sidebar-w: 248px;
@@ -24,14 +60,11 @@
   --app-page-wide: 92rem;
   --app-page-content-measure: 72rem;
   --app-page-wide-measure: 92rem;
-  --app-radius-control: 0.5rem;
-  --app-radius-surface: 0.75rem;
-  --app-radius-lg: 1rem;
   --app-focus-ring-width: 2px;
   --app-focus-ring-offset: 2px;
   --app-horizontal-fade-size: 2rem;
 
-  /* Motion */
+  /* Motion Primitives */
   --app-motion-duration: 180ms;
   --app-motion-fast: 90ms;
   --app-motion-ui: 160ms;
@@ -42,6 +75,21 @@
   --app-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
   --app-motion-press-scale: 0.97;
   --app-motion-hover-lift: -0.125rem;
+
+  /* ── Layer 3: Component Layout Defaults ──────────────────────────────────── */
+  --app-table-column-popover-w: 18rem;
+  --app-table-column-popover-max-h: 22rem;
+  --app-list-status-min-h: 12rem;
+  --app-select-compact-w: 12.5rem;
+  --app-select-field-max-w: 22rem;
+  --app-select-inline-w: 10rem;
+  --app-scrollbar-size: 8px;
+}
+
+/* ── Layer 2: Semantic Light Mode (Root & Scoped Light Override) ───────────── */
+:root,
+[data-appearance-scope][data-theme='light'] {
+  color-scheme: light;
 
   /* Light Mode Surfaces */
   --app-bg: #f6f7fb;
@@ -65,7 +113,7 @@
   --app-shadow-floating: 0 2px 6px rgb(15 23 42 / 6%), 0 18px 40px rgb(15 23 42 / 12%);
   --app-shadow-header: 0 1px 2px rgb(15 23 42 / 3%), 0 4px 14px rgb(15 23 42 / 4%);
 
-  /* Semantic Statuses (Light) */
+  /* Semantic Statuses (Light, WCAG AA verified) */
   --app-success: #14704d;
   --app-warning: #9a4206;
   --app-danger: #c82333;
@@ -87,14 +135,7 @@
   --app-swatch-astral: #6254d8;
   --app-swatch-emerald: #16805a;
 
-  /* Component Layout & Scrollbar Tokens (Light) */
-  --app-table-column-popover-w: 18rem;
-  --app-table-column-popover-max-h: 22rem;
-  --app-list-status-min-h: 12rem;
-  --app-select-compact-w: 12.5rem;
-  --app-select-field-max-w: 22rem;
-  --app-select-inline-w: 10rem;
-  --app-scrollbar-size: 8px;
+  /* Component Scrollbar Tokens (Light) */
   --app-scrollbar-thumb: color-mix(in srgb, var(--app-fg-faint) 34%, transparent);
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--app-fg-muted) 56%, transparent);
 
@@ -122,6 +163,7 @@
   --app-warning-soft: color-mix(in srgb, var(--app-warning) 12%, var(--app-surface));
   --app-warning-border: color-mix(in srgb, var(--app-warning) 30%, transparent);
   --app-danger-soft: color-mix(in srgb, var(--app-danger) 11%, var(--app-surface));
+  --app-danger-soft-hover: color-mix(in srgb, var(--app-danger) 17%, var(--app-surface));
   --app-danger-border: color-mix(in srgb, var(--app-danger) 28%, transparent);
   --app-info-soft: color-mix(in srgb, var(--app-info) 11%, var(--app-surface));
   --app-info-border: color-mix(in srgb, var(--app-info) 28%, transparent);
@@ -143,38 +185,44 @@
   --ring: var(--app-ring);
 }
 
-/* Accent Presets (Light) */
-:root[data-accent='cobalt'] {
+/* ── Accent Presets (Light) ────────────────────────────────────────────────── */
+:root[data-accent='cobalt'],
+[data-appearance-scope][data-accent='cobalt'] {
   --app-primary: #2563eb;
   --app-primary-hover: #1d4ed8;
   --app-primary-text: #1d4ed8;
   --app-accent-secondary: #7c3aed;
 }
 
-:root[data-accent='sakura'] {
+:root[data-accent='sakura'],
+[data-appearance-scope][data-accent='sakura'] {
   --app-primary: #d43261;
   --app-primary-hover: #be2653;
   --app-primary-text: #b82853;
   --app-accent-secondary: #5b8def;
 }
 
-:root[data-accent='astral'] {
+:root[data-accent='astral'],
+[data-appearance-scope][data-accent='astral'] {
   --app-primary: #6254d8;
   --app-primary-hover: #5244c4;
   --app-primary-text: #463aa6;
   --app-accent-secondary: #4e82f0;
 }
 
-:root[data-accent='emerald'] {
+:root[data-accent='emerald'],
+[data-appearance-scope][data-accent='emerald'] {
   --app-primary: #16805a;
   --app-primary-hover: #126b4b;
   --app-primary-text: #115e42;
   --app-accent-secondary: #2563eb;
 }
 
-/* Dark Mode Surfaces */
+/* ── Layer 2: Semantic Dark Mode (Root & Scoped) ───────────────────────────── */
 :root[data-theme='dark'],
-:root.dark {
+:root.dark,
+[data-appearance-scope][data-theme='dark'],
+[data-appearance-scope].dark {
   color-scheme: dark;
 
   --app-bg: #0e121d;
@@ -196,12 +244,13 @@
   --app-shadow-floating: 0 4px 12px rgb(0 0 0 / 42%), 0 22px 48px rgb(0 0 0 / 52%);
   --app-shadow-header: 0 1px 2px rgb(0 0 0 / 24%), 0 6px 20px rgb(0 0 0 / 26%);
 
+  /* Semantic Statuses (Dark, WCAG AA >= 4.5:1 verified) */
   --app-success: #5dd3a2;
   --app-warning: #f2c65e;
   --app-danger: #f58c96;
   --app-info: #7aa8ff;
   --app-on-primary: #0b1120;
-  --app-on-danger: #ffffff;
+  --app-on-danger: #1a060a;
   --app-switch-thumb: #ffffff;
   --app-scrim: rgb(4 8 18 / 65%);
 
@@ -243,13 +292,17 @@
   --app-warning-soft: color-mix(in srgb, var(--app-warning) 14%, var(--app-surface));
   --app-warning-border: color-mix(in srgb, var(--app-warning) 32%, transparent);
   --app-danger-soft: color-mix(in srgb, var(--app-danger) 14%, var(--app-surface));
+  --app-danger-soft-hover: color-mix(in srgb, var(--app-danger) 22%, var(--app-surface));
   --app-danger-border: color-mix(in srgb, var(--app-danger) 32%, transparent);
   --app-info-soft: color-mix(in srgb, var(--app-info) 14%, var(--app-surface));
   --app-info-border: color-mix(in srgb, var(--app-info) 32%, transparent);
 }
 
+/* ── Accent Presets (Dark) ─────────────────────────────────────────────────── */
 :root[data-theme='dark'][data-accent='cobalt'],
-:root.dark[data-accent='cobalt'] {
+:root.dark[data-accent='cobalt'],
+[data-appearance-scope][data-theme='dark'][data-accent='cobalt'],
+[data-appearance-scope].dark[data-accent='cobalt'] {
   --app-primary: #60a5fa;
   --app-primary-hover: #7cb7ff;
   --app-primary-text: #85baff;
@@ -258,7 +311,9 @@
 }
 
 :root[data-theme='dark'][data-accent='sakura'],
-:root.dark[data-accent='sakura'] {
+:root.dark[data-accent='sakura'],
+[data-appearance-scope][data-theme='dark'][data-accent='sakura'],
+[data-appearance-scope].dark[data-accent='sakura'] {
   --app-primary: #f67da0;
   --app-primary-hover: #fa96b3;
   --app-primary-text: #f99bb6;
@@ -267,7 +322,9 @@
 }
 
 :root[data-theme='dark'][data-accent='astral'],
-:root.dark[data-accent='astral'] {
+:root.dark[data-accent='astral'],
+[data-appearance-scope][data-theme='dark'][data-accent='astral'],
+[data-appearance-scope].dark[data-accent='astral'] {
   --app-primary: #b5a3ff;
   --app-primary-hover: #cabdff;
   --app-primary-text: #cabdff;
@@ -276,10 +333,64 @@
 }
 
 :root[data-theme='dark'][data-accent='emerald'],
-:root.dark[data-accent='emerald'] {
+:root.dark[data-accent='emerald'],
+[data-appearance-scope][data-theme='dark'][data-accent='emerald'],
+[data-appearance-scope].dark[data-accent='emerald'] {
   --app-primary: #5dd3a2;
   --app-primary-hover: #79e0b5;
   --app-primary-text: #79e0b5;
   --app-accent-secondary: #7aa8ff;
   --app-on-primary: #081c15;
+}
+
+/* ── Calibrated Neutral Surface Contract (D65 Achromatic Grays) ────────────── */
+:root[data-surface='calibrated'],
+[data-appearance-scope][data-surface='calibrated'] {
+  --app-bg: #ececec;
+  --app-surface: #f7f7f7;
+  --app-surface-raised: #ffffff;
+  --app-surface-muted: #e3e3e3;
+  --app-surface-hover: #eaeaea;
+  --app-header-bg: rgb(236 236 236 / 90%);
+  --app-border: #d4d4d4;
+  --app-border-strong: #b8b8b8;
+  --app-border-control: #b8b8b8;
+  --app-hero-wash: none;
+}
+
+:root[data-theme='dark'][data-surface='calibrated'],
+:root.dark[data-surface='calibrated'],
+:root[data-theme='dark'] [data-appearance-scope][data-surface='calibrated']:not([data-theme='light']),
+:root.dark [data-appearance-scope][data-surface='calibrated']:not([data-theme='light']),
+[data-appearance-scope][data-theme='dark'][data-surface='calibrated'],
+[data-appearance-scope].dark[data-surface='calibrated'] {
+  --app-bg: #181818;
+  --app-surface: #212121;
+  --app-surface-raised: #2b2b2b;
+  --app-surface-muted: #1d1d1d;
+  --app-surface-hover: #383838;
+  --app-header-bg: rgb(24 24 24 / 90%);
+  --app-border: #333333;
+  --app-border-strong: #4d4d4d;
+  --app-border-control: #575757;
+  --app-hero-wash: none;
+}
+
+/* ── Density Overrides ─────────────────────────────────────────────────────── */
+:root[data-density='compact'],
+[data-appearance-scope][data-density='compact'] {
+  --app-density-gap: 0.625rem;
+  --app-density-pad: 0.75rem;
+  --app-density-row-py: 0.5rem;
+  --app-page-pad-x: 0.75rem;
+  --app-page-pad-y: 0.75rem;
+}
+
+:root[data-density='spacious'],
+[data-appearance-scope][data-density='spacious'] {
+  --app-density-gap: 1.25rem;
+  --app-density-pad: 1.25rem;
+  --app-density-row-py: 1rem;
+  --app-page-pad-x: 1.5rem;
+  --app-page-pad-y: 1.5rem;
 }

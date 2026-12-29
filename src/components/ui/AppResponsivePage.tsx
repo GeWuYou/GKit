@@ -27,7 +27,7 @@ const MEASURE_CLASS: Record<ResponsivePageMeasure, string> = {
 }
 
 /**
- * Semantic responsive route-content container ported from Aruhaia's ResponsivePage.
+ * Semantic responsive route-content container with container-query density.
  * Standardizes width measures, container queries, optional bounded scrolling, and header/actions layout.
  */
 export function AppResponsivePage({

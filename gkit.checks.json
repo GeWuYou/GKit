@@ -1,0 +1,115 @@
+{
+  "includeGKitBaseTokens": true,
+  "requireLocalSkeletonFile": false,
+  "skeleton": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "scrollbar": {
+    "indexCssPath": "src/styles/styles.css",
+    "requireRootViewportLock": true,
+    "exemptFiles": [
+      "src/checks/",
+      "src/components/ui/AppScrollArea.tsx"
+    ]
+  },
+  "themeTokens": {
+    "tokensPath": "src/styles/tokens.css",
+    "checkContrast": true,
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "a11y": {
+    "forbidNativeTitle": true,
+    "forbidNestedTooltipProvider": true,
+    "tooltipProviderRootFiles": [
+      "src/provider/WorkbenchUiProvider.tsx"
+    ],
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "fileSize": {
+    "defaultMaxLines": 500,
+    "includeExtensions": [".ts", ".tsx", ".css"]
+  },
+  "boundaries": {
+    "detectCycles": true,
+    "rules": [
+      {
+        "from": "src/components/ui/",
+        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+      },
+      {
+        "from": "src/components/data/",
+        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+      },
+      {
+        "from": "src/platform/",
+        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+      },
+      {
+        "from": "src/realtime/",
+        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+      }
+    ]
+  },
+  "interaction": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "mockExclusion": {
+    "requireDist": false,
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "ui": {
+    "disabledRules": [
+      "no-hardcoded-a11y-or-toast",
+      "no-raw-table-in-modules",
+      "shared-pagination-only",
+      "no-native-dialogs",
+      "no-native-controls",
+      "no-native-select"
+    ],
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "designTokens": {
+    "tokenAuthorityFiles": [
+      "src/styles/tokens.css",
+      "src/styles/styles.css",
+      "src/styles/keyframes.css",
+      "src/theme/contrast.ts",
+      "src/theme/bootstrap.ts"
+    ],
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "performanceBudget": {
+    "requireDist": false
+  },
+  "i18n": {
+    "exemptFiles": [
+      "src/checks/",
+      "src/lib/cn.ts",
+      "src/provider/"
+    ]
+  },
+  "buttonLayout": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "dialogFeedback": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  }
+}

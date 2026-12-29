@@ -18,7 +18,7 @@ export interface AppCodeBlockProps {
 }
 
 /**
- * Plain monospace code/CLI presentation ported from Aruhaia's MarkdownCodeBlock,
+ * Plain monospace code/CLI presentation block,
  * with accessible corner copy action and polite live-region feedback.
  */
 export function AppCodeBlock({ code, label, scrollable = false, copyLabel, onCopied, className }: AppCodeBlockProps) {

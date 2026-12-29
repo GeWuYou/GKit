@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
@@ -12,6 +13,9 @@ export interface SelectOption {
 export type SelectLayout = 'compact' | 'field' | 'inline'
 
 export interface AppSelectProps {
+  id?: string
+  name?: string
+  required?: boolean
   value: string
   onValueChange: (value: string) => void
   options: readonly SelectOption[]
@@ -20,7 +24,11 @@ export interface AppSelectProps {
   className?: string
   disabled?: boolean
   ariaLabel?: string
+  ariaLabelledBy?: string
+  ariaDescribedBy?: string
+  ariaInvalid?: boolean
   triggerTestId?: string
+  ref?: React.Ref<HTMLButtonElement>
 }
 
 const LAYOUT_WIDTH_CLASS: Record<SelectLayout, string> = {
@@ -32,6 +40,9 @@ const LAYOUT_WIDTH_CLASS: Record<SelectLayout, string> = {
 export const EMPTY_SENTINEL = '__gkit_empty__'
 
 export function AppSelect({
+  id,
+  name,
+  required,
   value,
   onValueChange,
   options,
@@ -40,18 +51,29 @@ export function AppSelect({
   className,
   disabled,
   ariaLabel,
+  ariaLabelledBy,
+  ariaDescribedBy,
+  ariaInvalid,
   triggerTestId,
+  ref,
 }: AppSelectProps) {
   const internalVal = value === '' ? EMPTY_SENTINEL : value
 
   return (
     <SelectPrimitive.Root
+      name={name}
+      required={required}
       value={internalVal}
       onValueChange={(next) => onValueChange(next === EMPTY_SENTINEL ? '' : next)}
       disabled={disabled}
     >
       <SelectPrimitive.Trigger
+        ref={ref}
+        id={id}
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         data-testid={triggerTestId}
         data-select-layout={layout}
         className={cn(
@@ -69,7 +91,7 @@ export function AppSelect({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={6}
-          className="z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] p-1 app-popover-motion"
+          className="z-[var(--app-z-popover)] max-h-72 min-w-[var(--radix-select-trigger-width)] max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] p-1 app-popover-motion"
         >
           <SelectPrimitive.Viewport className="p-0.5">
             {options.map((opt) => {

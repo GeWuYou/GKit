@@ -1,8 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
+import { createTsSourceFile, getJsxTagName, lineOfNode } from './astUtils.js'
+import {
+  collectScopedFiles,
+  isExemptPath,
+  isTestOrGeneratedFile,
+  normalizeRelPath,
+  type ScopedCheckOptions,
+} from './shared.js'
 
-export type SkeletonRuleId = 'no-adhoc-animate-pulse' | 'skeleton-slot-contract'
+export type SkeletonRuleId = 'no-adhoc-animate-pulse' | 'skeleton-slot-contract' | 'require-deferred-pending'
 
 export interface SkeletonViolation {
   rule: SkeletonRuleId
@@ -11,7 +19,7 @@ export interface SkeletonViolation {
   message: string
 }
 
-export interface SkeletonGovernanceOptions {
+export interface SkeletonGovernanceOptions extends ScopedCheckOptions {
   /**
    * Whether a local Skeleton file must exist under `localSkeletonPath`.
    * Defaults to `false` so consumers importing `<Skeleton />` from `@gewuyou/gkit-ui` pass cleanly.
@@ -21,28 +29,83 @@ export interface SkeletonGovernanceOptions {
   localSkeletonPath?: string
   /** Path prefixes exempt from the ad-hoc `animate-pulse` check. Defaults to `['src/components/ui/']`. */
   exemptPrefixes?: readonly string[]
-  /** Specific relative file paths exempt from scanning. */
-  exemptFiles?: readonly string[]
+  /**
+   * When true, flags raw `loading`/`isPending` skeleton rendering without `useDeferredPending`.
+   * Defaults to `false`.
+   */
+  requireDeferredPending?: boolean
+  /** Hook names accepted as deferred pending wrappers. Defaults to `['useDeferredPending']`. */
+  deferredPendingHooks?: readonly string[]
+  /** JSX tag names treated as skeletons for deferred-pending checks. Defaults to `['Skeleton']`. */
+  skeletonTags?: readonly string[]
 }
 
 const DEFAULT_EXEMPT_PREFIXES = ['src/components/ui/']
+const DEFAULT_DEFERRED_HOOKS = ['useDeferredPending']
+const DEFAULT_SKELETON_TAGS = ['Skeleton']
+const RAW_PENDING_IDENT_RE = /^(?:is|has)?(?:Loading|Pending|Fetching)$|^(?:loading|pending|fetching)$/
 
-function collectSourceFiles(dir: string): string[] {
-  const out: string[] = []
-  if (!fs.existsSync(dir)) return out
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const abs = path.join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...collectSourceFiles(abs))
-    else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) out.push(abs)
+function subtreeContainsSkeleton(node: ts.Node, skeletonTags: ReadonlySet<string>): boolean {
+  let found = false
+  function walk(cur: ts.Node) {
+    if (found) return
+    if (ts.isJsxOpeningElement(cur) || ts.isJsxSelfClosingElement(cur)) {
+      const tag = getJsxTagName(cur.tagName)
+      if (skeletonTags.has(tag) || tag.endsWith('Skeleton')) {
+        found = true
+        return
+      }
+    }
+    ts.forEachChild(cur, walk)
   }
-  return out.sort()
+  walk(node)
+  return found
 }
 
-function isExemptFile(relPath: string, exemptFiles: readonly string[]): boolean {
-  return exemptFiles.some((entry) => {
-    const clean = entry.replace(/\\/g, '/')
-    return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
-  })
+function collectDeferredVars(sf: ts.SourceFile, hooks: ReadonlySet<string>): Set<string> {
+  const deferred = new Set<string>()
+  function walk(node: ts.Node) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      ts.isCallExpression(node.initializer)
+    ) {
+      const callee = node.initializer.expression
+      const calleeName = ts.isIdentifier(callee)
+        ? callee.text
+        : ts.isPropertyAccessExpression(callee)
+          ? callee.name.text
+          : ''
+      if (hooks.has(calleeName)) {
+        deferred.add(node.name.text)
+      }
+    }
+    ts.forEachChild(node, walk)
+  }
+  walk(sf)
+  return deferred
+}
+
+function expressionUsesRawPending(expr: ts.Expression, deferredVars: ReadonlySet<string>): string | null {
+  let found: string | null = null
+  function walk(cur: ts.Node) {
+    if (found) return
+    if (ts.isIdentifier(cur)) {
+      if (!deferredVars.has(cur.text) && RAW_PENDING_IDENT_RE.test(cur.text)) {
+        found = cur.text
+        return
+      }
+    } else if (ts.isPropertyAccessExpression(cur)) {
+      if (RAW_PENDING_IDENT_RE.test(cur.name.text)) {
+        found = cur.getText()
+        return
+      }
+    }
+    ts.forEachChild(cur, walk)
+  }
+  walk(expr)
+  return found
 }
 
 export function checkSkeletonFile(
@@ -50,17 +113,15 @@ export function checkSkeletonFile(
   content: string,
   options: SkeletonGovernanceOptions = {},
 ): SkeletonViolation[] {
-  const normalized = relPath.replace(/\\/g, '/')
-  if (/\.(test|spec)\.(ts|tsx)$/.test(normalized) || normalized.startsWith('src/test/')) return []
-  if (normalized.startsWith('src/api/generated/')) return []
-  if (isExemptFile(normalized, options.exemptFiles ?? [])) return []
+  const normalized = normalizeRelPath(relPath)
+  if (isTestOrGeneratedFile(normalized)) return []
+  if (isExemptPath(normalized, options.exemptFiles ?? [])) return []
 
-  const localSkeletonPath = (options.localSkeletonPath ?? 'src/components/ui/controls.tsx').replace(/\\/g, '/')
+  const localSkeletonPath = normalizeRelPath(options.localSkeletonPath ?? 'src/components/ui/controls.tsx')
   const exemptPrefixes = options.exemptPrefixes ?? DEFAULT_EXEMPT_PREFIXES
 
   const violations: SkeletonViolation[] = []
-  const kind = normalized.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sf = ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true, kind)
+  const sf = createTsSourceFile(normalized, content)
 
   if (normalized === localSkeletonPath) {
     let definesSkeleton = false
@@ -90,7 +151,7 @@ export function checkSkeletonFile(
     return violations
   }
 
-  if (exemptPrefixes.some((prefix) => normalized.startsWith(prefix))) return []
+  if (exemptPrefixes.some((prefix) => normalized.startsWith(normalizeRelPath(prefix)))) return []
 
   function inspectLiterals(node: ts.Node) {
     if (
@@ -101,11 +162,10 @@ export function checkSkeletonFile(
       ts.isTemplateTail(node)
     ) {
       if (/\banimate-pulse\b/.test(node.text)) {
-        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
         violations.push({
           rule: 'no-adhoc-animate-pulse',
           file: normalized,
-          line,
+          line: lineOfNode(sf, node),
           message:
             'Ad-hoc "animate-pulse" placeholder forbidden outside UI primitives; use shared <Skeleton /> (data-slot="skeleton").',
         })
@@ -115,6 +175,49 @@ export function checkSkeletonFile(
   }
 
   inspectLiterals(sf)
+
+  if (options.requireDeferredPending && normalized.endsWith('.tsx')) {
+    const deferredHooks = new Set(options.deferredPendingHooks ?? DEFAULT_DEFERRED_HOOKS)
+    const skeletonTags = new Set(options.skeletonTags ?? DEFAULT_SKELETON_TAGS)
+    const deferredVars = collectDeferredVars(sf, deferredHooks)
+    const reportedLines = new Set<number>()
+
+    const report = (node: ts.Node, rawIdent: string) => {
+      const line = lineOfNode(sf, node)
+      if (reportedLines.has(line)) return
+      reportedLines.add(line)
+      violations.push({
+        rule: 'require-deferred-pending',
+        file: normalized,
+        line,
+        message: `Skeleton rendering guarded by raw pending flag "${rawIdent}" must use useDeferredPending() to prevent loading flicker`,
+      })
+    }
+
+    function inspectDeferred(node: ts.Node) {
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        subtreeContainsSkeleton(node.right, skeletonTags)
+      ) {
+        const raw = expressionUsesRawPending(node.left, deferredVars)
+        if (raw) report(node, raw)
+      } else if (
+        ts.isConditionalExpression(node) &&
+        (subtreeContainsSkeleton(node.whenTrue, skeletonTags) || subtreeContainsSkeleton(node.whenFalse, skeletonTags))
+      ) {
+        const raw = expressionUsesRawPending(node.condition, deferredVars)
+        if (raw) report(node, raw)
+      } else if (ts.isIfStatement(node) && subtreeContainsSkeleton(node.thenStatement, skeletonTags)) {
+        const raw = expressionUsesRawPending(node.expression, deferredVars)
+        if (raw) report(node, raw)
+      }
+      ts.forEachChild(node, inspectDeferred)
+    }
+
+    inspectDeferred(sf)
+  }
+
   return violations
 }
 
@@ -122,9 +225,8 @@ export function checkSkeletonGovernance(
   frontendRoot: string,
   options: SkeletonGovernanceOptions = {},
 ): SkeletonViolation[] {
-  const srcDir = path.join(frontendRoot, 'src')
   const violations: SkeletonViolation[] = []
-  const localSkeletonPath = (options.localSkeletonPath ?? 'src/components/ui/controls.tsx').replace(/\\/g, '/')
+  const localSkeletonPath = normalizeRelPath(options.localSkeletonPath ?? 'src/components/ui/controls.tsx')
 
   if (options.requireLocalSkeletonFile) {
     const absControls = path.join(frontendRoot, localSkeletonPath)
@@ -137,8 +239,12 @@ export function checkSkeletonGovernance(
     }
   }
 
-  for (const abs of collectSourceFiles(srcDir)) {
-    const rel = path.relative(frontendRoot, abs).split(path.sep).join('/')
+  const files = collectScopedFiles(frontendRoot, 'src', {
+    extensions: ['.ts', '.tsx'],
+    files: options.files,
+  })
+  for (const abs of files) {
+    const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     const content = fs.readFileSync(abs, 'utf8')
     violations.push(...checkSkeletonFile(rel, content, options))
   }
