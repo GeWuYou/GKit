@@ -45,7 +45,7 @@ export function useDataTableSelection<T>(
 ): DataTableSelectionController<T> | null {
   const lastAnchorKeyRef = useRef<DataTableRowKey | null>(null)
   const snapshotMapRef = useRef<Map<DataTableRowKey, T>>(new Map())
-  const [, setSnapshotVersion] = useState(0)
+  const [snapshotVersion, setSnapshotVersion] = useState(0)
 
   const selectedKeySet = useMemo<ReadonlySet<DataTableRowKey>>(() => {
     if (!selection) return new Set()
@@ -131,7 +131,7 @@ export function useDataTableSelection<T>(
     }, [rowEntries, selectedKeySet])
 
   const selectedRows = useMemo<readonly T[]>(() => {
-    if (!selection) return []
+    if (!selection || snapshotVersion < 0) return []
     const displayedByKey = new Map<DataTableRowKey, T>()
     for (const entry of rowEntries) {
       displayedByKey.set(entry.key, entry.row)
@@ -147,7 +147,7 @@ export function useDataTableSelection<T>(
       }
     }
     return out
-  }, [selection, rowEntries, selectedKeySet, preserveOffPage])
+  }, [selection, rowEntries, selectedKeySet, preserveOffPage, snapshotVersion])
 
   const emitSelection = useCallback(
     (nextKeys: DataTableRowKey[]) => {

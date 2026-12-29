@@ -42,6 +42,10 @@ export interface MediaViewportCanvasProps {
   zoom?: number
   defaultZoom?: number
   onZoomChange?: (nextZoom: number) => void
+  /** Controlled fit-to-viewport mode (`true` = fit inside stage bounds, `false` = natural/scaled size). */
+  fitMode?: boolean
+  defaultFitMode?: boolean
+  onFitModeChange?: (fit: boolean) => void
   /** Controlled rendering mode (`true` = `image-rendering: pixelated`, `false` = `auto`). */
   pixelated?: boolean
   defaultPixelated?: boolean
@@ -73,6 +77,9 @@ export function MediaViewportCanvas({
   zoom: controlledZoom,
   defaultZoom = 1,
   onZoomChange,
+  fitMode: controlledFitMode,
+  defaultFitMode = true,
+  onFitModeChange,
   pixelated: controlledPixelated,
   defaultPixelated = false,
   onPixelatedChange,
@@ -88,7 +95,7 @@ export function MediaViewportCanvas({
 
   const [internalZoom, setInternalZoom] = useState(() => clampZoom(defaultZoom, minZoom, maxZoom))
   const [internalPixelated, setInternalPixelated] = useState(defaultPixelated)
-  const [isFitMode, setIsFitMode] = useState(true)
+  const [internalFitMode, setInternalFitMode] = useState(defaultFitMode)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [spacePressed, setSpacePressed] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
@@ -105,18 +112,29 @@ export function MediaViewportCanvas({
   const zoom = controlledZoom !== undefined ? clampZoom(controlledZoom, minZoom, maxZoom) : internalZoom
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
+  const isFitMode = controlledFitMode !== undefined ? controlledFitMode : internalFitMode
   const pixelated = controlledPixelated !== undefined ? controlledPixelated : internalPixelated
+
+  const setFitMode = useCallback(
+    (next: boolean) => {
+      if (controlledFitMode === undefined) {
+        setInternalFitMode(next)
+      }
+      onFitModeChange?.(next)
+    },
+    [controlledFitMode, onFitModeChange],
+  )
 
   const setZoom = useCallback(
     (next: number, fit = false) => {
       const clamped = clampZoom(next, minZoom, maxZoom)
-      setIsFitMode(fit)
+      setFitMode(fit)
       if (controlledZoom === undefined) {
         setInternalZoom(clamped)
       }
       onZoomChange?.(clamped)
     },
-    [controlledZoom, maxZoom, minZoom, onZoomChange],
+    [controlledZoom, maxZoom, minZoom, onZoomChange, setFitMode],
   )
 
   const setPixelated = useCallback(

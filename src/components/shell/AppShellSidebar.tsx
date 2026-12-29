@@ -20,9 +20,12 @@ export interface ShellNavGroup {
   items: readonly ShellNavItem[]
 }
 
+export type ShellSidebarSlot = ReactNode | ((state: { collapsed: boolean }) => ReactNode)
+
 export interface ShellLinkRenderProps {
   to: string
   active: boolean
+  collapsed?: boolean
   className: string
   ariaCurrent?: 'page'
   onClick?: () => void
@@ -38,8 +41,8 @@ export interface AppShellSidebarProps {
   navGroups: readonly ShellNavGroup[]
   pathname: string
   collapsed?: boolean
-  brand?: ReactNode
-  footer?: ReactNode
+  brand?: ShellSidebarSlot
+  footer?: ShellSidebarSlot
   ariaLabel?: string
   renderLink?: (props: ShellLinkRenderProps) => ReactNode
   onNavigate?: (to: string, item: ShellNavItem) => void
@@ -62,6 +65,8 @@ export function AppShellSidebar({
   className,
 }: AppShellSidebarProps) {
   const { messages } = useWorkbenchUi()
+  const resolvedBrand = typeof brand === 'function' ? brand({ collapsed }) : brand
+  const resolvedFooter = typeof footer === 'function' ? footer({ collapsed }) : footer
 
   return (
     <aside
@@ -72,9 +77,9 @@ export function AppShellSidebar({
         className,
       )}
     >
-      {brand && (
+      {resolvedBrand && (
         <div className="flex h-[var(--app-header-h)] shrink-0 items-center border-b border-[var(--app-border)] px-3">
-          {brand}
+          {resolvedBrand}
         </div>
       )}
 
@@ -120,6 +125,7 @@ export function AppShellSidebar({
                     renderLink({
                       to: item.to,
                       active,
+                      collapsed,
                       className: linkClass,
                       ariaCurrent: active ? 'page' : undefined,
                       onClick: handleClick,
@@ -159,7 +165,7 @@ export function AppShellSidebar({
         </nav>
       </AppScrollArea>
 
-      {footer && <div className="shrink-0 border-t border-[var(--app-border)] p-3">{footer}</div>}
+      {resolvedFooter && <div className="shrink-0 border-t border-[var(--app-border)] p-3">{resolvedFooter}</div>}
     </aside>
   )
 }

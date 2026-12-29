@@ -101,6 +101,8 @@ interface ParsedTokenBuckets {
   allDefinedVars: Set<string>
   accentLightVars: Map<string, Set<string>>
   accentDarkVars: Map<string, Set<string>>
+  accentLightValues: Map<string, Record<string, string>>
+  accentDarkValues: Map<string, Record<string, string>>
 }
 
 function createBuckets(): ParsedTokenBuckets {
@@ -114,6 +116,8 @@ function createBuckets(): ParsedTokenBuckets {
     allDefinedVars: new Set(),
     accentLightVars: new Map(),
     accentDarkVars: new Map(),
+    accentLightValues: new Map(),
+    accentDarkValues: new Map(),
   }
 }
 
@@ -187,10 +191,14 @@ function parseTokensIntoBuckets(
         const accent = accentMatch[1]
         const isDark = sel.includes("data-theme='dark'") || sel.includes('data-theme="dark"') || sel.includes('.dark')
         const bucket = isDark ? buckets.accentDarkVars : buckets.accentLightVars
+        const valueBucket = isDark ? buckets.accentDarkValues : buckets.accentLightValues
         if (!bucket.has(accent)) bucket.set(accent, new Set())
+        if (!valueBucket.has(accent)) valueBucket.set(accent, {})
         const targetSet = bucket.get(accent)!
+        const targetValues = valueBucket.get(accent)!
         for (const decl of customDecls) {
           targetSet.add(decl.property)
+          targetValues[decl.property] = decl.value
           const matchedPrefix = nonAccentPrefixes.find((prefix) => decl.property.startsWith(prefix))
           if (matchedPrefix) {
             const ruleId: ThemeTokenRuleId =
@@ -222,14 +230,19 @@ export function resolveGKitBaseTokensPath(): string | null {
 }
 
 function auditModeContrast(
-  modeLabel: 'light' | 'dark' | 'light-calibrated' | 'dark-calibrated',
+  modeLabel: string,
+  baseMode: 'light' | 'dark' | 'light-calibrated' | 'dark-calibrated',
   tokens: Readonly<Record<string, string>>,
   pairs: readonly ContrastAuditPair[],
   fileLabel: string,
   violations: ThemeTokenViolation[],
+  seenFailures: Set<string>,
 ): void {
   const report = auditThemeContrast(tokens, pairs)
   for (const fail of report.failures) {
+    const sig = `${baseMode}|${fail.foregroundToken}|${fail.backgroundToken}|${fail.foreground}|${fail.background}`
+    if (seenFailures.has(sig)) continue
+    seenFailures.add(sig)
     violations.push({
       rule: 'contrast-aa-violation',
       file: fileLabel,
@@ -319,27 +332,105 @@ export function checkThemeTokenGovernance(
   if (options.checkContrast ?? true) {
     const pairs = options.contrastPairs ?? DEFAULT_CONTRAST_AUDIT_PAIRS
     const contrastFile = hasConsumerTokens ? tokensRel : '@gewuyou/gkit-ui/tokens.css'
+    const seenFailures = new Set<string>()
+    const hasCalLight = Object.keys(buckets.calibratedLightValues).length > 0
+    const hasCalDark = Object.keys(buckets.calibratedDarkValues).length > 0
+
     const resolvedLight = resolveTokenValues(buckets.lightValues)
     const resolvedDark = resolveTokenValues({ ...buckets.lightValues, ...buckets.darkValues })
-    auditModeContrast('light', resolvedLight, pairs, contrastFile, violations)
-    auditModeContrast('dark', resolvedDark, pairs, contrastFile, violations)
+    auditModeContrast('light', 'light', resolvedLight, pairs, contrastFile, violations, seenFailures)
+    auditModeContrast('dark', 'dark', resolvedDark, pairs, contrastFile, violations, seenFailures)
 
-    if (Object.keys(buckets.calibratedLightValues).length > 0) {
+    if (hasCalLight) {
       const resolvedCalLight = resolveTokenValues({
         ...buckets.lightValues,
         ...buckets.calibratedLightValues,
       })
-      auditModeContrast('light-calibrated', resolvedCalLight, pairs, contrastFile, violations)
+      auditModeContrast(
+        'light-calibrated',
+        'light-calibrated',
+        resolvedCalLight,
+        pairs,
+        contrastFile,
+        violations,
+        seenFailures,
+      )
     }
 
-    if (Object.keys(buckets.calibratedDarkValues).length > 0) {
+    if (hasCalDark) {
       const resolvedCalDark = resolveTokenValues({
         ...buckets.lightValues,
         ...buckets.darkValues,
         ...buckets.calibratedLightValues,
         ...buckets.calibratedDarkValues,
       })
-      auditModeContrast('dark-calibrated', resolvedCalDark, pairs, contrastFile, violations)
+      auditModeContrast(
+        'dark-calibrated',
+        'dark-calibrated',
+        resolvedCalDark,
+        pairs,
+        contrastFile,
+        violations,
+        seenFailures,
+      )
+    }
+
+    const declaredAccents = [
+      ...new Set([...buckets.accentLightValues.keys(), ...buckets.accentDarkValues.keys()]),
+    ].sort()
+    for (const accent of declaredAccents) {
+      const accentLight = buckets.accentLightValues.get(accent)
+      const accentDark = buckets.accentDarkValues.get(accent)
+
+      if (accentLight) {
+        const lightAccentTokens = resolveTokenValues({ ...buckets.lightValues, ...accentLight })
+        auditModeContrast(`light/${accent}`, 'light', lightAccentTokens, pairs, contrastFile, violations, seenFailures)
+
+        if (hasCalLight) {
+          const calLightAccentTokens = resolveTokenValues({
+            ...buckets.lightValues,
+            ...accentLight,
+            ...buckets.calibratedLightValues,
+          })
+          auditModeContrast(
+            `light-calibrated/${accent}`,
+            'light-calibrated',
+            calLightAccentTokens,
+            pairs,
+            contrastFile,
+            violations,
+            seenFailures,
+          )
+        }
+      }
+
+      if (accentDark) {
+        const darkAccentTokens = resolveTokenValues({
+          ...buckets.lightValues,
+          ...buckets.darkValues,
+          ...accentDark,
+        })
+        auditModeContrast(`dark/${accent}`, 'dark', darkAccentTokens, pairs, contrastFile, violations, seenFailures)
+
+        if (hasCalDark) {
+          const calDarkAccentTokens = resolveTokenValues({
+            ...buckets.lightValues,
+            ...buckets.darkValues,
+            ...accentDark,
+            ...buckets.calibratedLightValues,
+            ...buckets.calibratedDarkValues,
+          })
+          auditModeContrast(
+            `dark-calibrated/${accent}`,
+            'dark-calibrated',
+            calDarkAccentTokens,
+            pairs,
+            contrastFile,
+            violations,
+            seenFailures,
+          )
+        }
+      }
     }
   }
 

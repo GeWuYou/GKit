@@ -148,7 +148,7 @@ describe('Checks V2: Bug Fixes & CLI/API', () => {
       `,
     })
 
-    const violations = await runUiGovernance(root)
+    const violations = await runUiGovernance(root, { checkI18n: true })
     expect(violations.filter((v) => v.rule === 'i18n-key-parity')).toHaveLength(2)
   })
 })

@@ -28,8 +28,8 @@ export interface ReleaseApplyResult {
 export interface UseReleaseUpdateControllerOptions {
   /** Fetches release update metadata for the active channel. */
   check: (channel?: string) => Promise<ReleaseCheckResult>
-  /** Optional handler applying the target version update. */
-  apply?: (targetVersion?: string | null) => Promise<ReleaseApplyResult | void>
+  /** Optional handler applying the target version update (receives active channel as optional 2nd argument). */
+  apply?: (targetVersion?: string | null, channel?: string) => Promise<ReleaseApplyResult | void>
   /** Optional version polling probe used after `apply` to detect service restart & arrival. */
   pollVersion?: (signal: AbortSignal) => Promise<VersionPollResponse>
   initialChannel?: string
@@ -196,7 +196,7 @@ export function useReleaseUpdateController(
     setApplying(true)
     setApplyError(null)
     try {
-      const result = await applyRef.current(latestVersionRef.current)
+      const result = await applyRef.current(latestVersionRef.current, channelRef.current)
       if (!mountedRef.current) return false
       const target = result?.targetVersion ?? latestVersionRef.current
       const shouldAwait = result?.awaitArrival ?? Boolean(pollVersionRef.current)

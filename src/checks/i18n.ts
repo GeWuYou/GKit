@@ -87,14 +87,16 @@ function extractPlaceholders(str: string): string[] {
   return [...found].sort()
 }
 
-/** Statically parses a TypeScript locale catalog file into a plain object using TS AST. */
+/** Statically parses a TypeScript locale catalog file into a plain object using TS AST (with optional cross-file resolution). */
 export function parseStaticLocaleCatalog(
   content: string,
   relPath: string,
   exportName?: string,
+  absFilePath?: string,
 ): Record<string, unknown> | null {
   const sf = createTsSourceFile(relPath, content)
-  return extractStaticObjectLiteral(sf, exportName)
+  const resolvedPath = absFilePath ?? (path.isAbsolute(relPath) && fs.existsSync(relPath) ? relPath : undefined)
+  return extractStaticObjectLiteral(sf, exportName, resolvedPath ? { filePath: resolvedPath } : undefined)
 }
 
 function compareCatalogPair(
@@ -351,7 +353,7 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
       missingSpecs.push(spec)
       continue
     }
-    const parsed = parseStaticLocaleCatalog(fs.readFileSync(abs, 'utf8'), rel, spec.exportName)
+    const parsed = parseStaticLocaleCatalog(fs.readFileSync(abs, 'utf8'), rel, spec.exportName, abs)
     if (!parsed) {
       violations.push({
         rule: 'i18n-key-parity',

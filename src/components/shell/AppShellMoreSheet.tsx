@@ -89,6 +89,7 @@ export function AppShellMoreSheet({
                         {renderLink({
                           to: item.to,
                           active,
+                          collapsed: false,
                           className: linkClass,
                           ariaCurrent: active ? 'page' : undefined,
                           onClick: handleSelect,

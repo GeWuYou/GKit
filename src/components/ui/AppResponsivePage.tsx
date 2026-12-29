@@ -47,7 +47,7 @@ export function AppResponsivePage({
       className={cn(
         '@container/page mx-auto w-full min-w-0',
         MEASURE_CLASS[measure],
-        !flush && 'p-3 sm:p-5 lg:p-6',
+        !flush && 'p-[var(--app-density-pad)]',
         fill && 'flex flex-1 flex-col min-h-0',
         contentClassName,
       )}
@@ -55,7 +55,7 @@ export function AppResponsivePage({
       {(header || actions) && (
         <div
           className={cn(
-            'mb-5 grid min-w-0 items-center gap-3 sm:gap-4',
+            'mb-[var(--app-density-gap)] grid min-w-0 items-center gap-[var(--app-density-gap)]',
             header && actions && 'sm:grid-cols-[minmax(0,1fr)_auto]',
           )}
         >
@@ -63,7 +63,9 @@ export function AppResponsivePage({
           {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
         </div>
       )}
-      <div className={cn('min-w-0 space-y-5', fill && 'flex flex-1 flex-col min-h-0 space-y-0')}>{children}</div>
+      <div className={cn('min-w-0 space-y-[var(--app-density-gap)]', fill && 'flex flex-1 flex-col min-h-0 space-y-0')}>
+        {children}
+      </div>
     </div>
   )
 

@@ -77,7 +77,7 @@ export function AppFloatingBatchBar({
     <div
       data-testid={dataTestId}
       className={cn(
-        'sticky bottom-3 z-30 mx-auto mt-3 w-fit max-w-full pb-[env(safe-area-inset-bottom,0px)]',
+        'sticky bottom-3 z-[var(--app-z-dock)] mx-auto mt-3 w-fit max-w-full pb-[env(safe-area-inset-bottom,0px)]',
         className,
       )}
     >

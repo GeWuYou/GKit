@@ -279,7 +279,11 @@ function ToastItem({ entry, onDismiss, dismissLabel }: ToastItemProps) {
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setPaused(false)
+        }
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
@@ -342,7 +346,8 @@ export function AppToaster({ maxVisible = 4, className, 'data-testid': testId }:
   const { messages } = useWorkbenchUi()
   const toasts = useContext(ToastStateContext)
   const actions = useContext(ToastActionsContext)
-  const visible = toasts ? toasts.slice(-Math.max(1, maxVisible)) : []
+  const visible = toasts && actions ? toasts.slice(-Math.max(1, maxVisible)) : []
+  const handleDismiss = actions?.dismiss ?? (() => {})
 
   return (
     <div
@@ -355,7 +360,7 @@ export function AppToaster({ maxVisible = 4, className, 'data-testid': testId }:
       )}
     >
       {visible.map((entry) => (
-        <ToastItem key={entry.id} entry={entry} onDismiss={actions!.dismiss} dismissLabel={messages.toast.dismiss} />
+        <ToastItem key={entry.id} entry={entry} onDismiss={handleDismiss} dismissLabel={messages.toast.dismiss} />
       ))}
     </div>
   )

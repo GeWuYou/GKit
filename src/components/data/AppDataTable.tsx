@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { cn } from '../../lib/cn.js'
@@ -19,6 +9,18 @@ import { AppScrollArea } from '../ui/AppScrollArea.js'
 import { DataTableHeader, type AppDataTableSort } from './DataTableHeader.js'
 import { DataTableStatus } from './DataTableStatus.js'
 import {
+  AppDataTableDisplayContext,
+  AppListPanelModeContext,
+  COMPACT_DISPLAY_CONTEXT,
+  DEFAULT_DISPLAY_CONTEXT,
+  hasUnclippedMaxWidth,
+  isInteractiveDescendant,
+  normalizeDataAttributes,
+  useAppDataTableCompact,
+  type AppDataTableDisplayContextValue,
+  type RowDataAttributes,
+} from './listPanelModeContext.js'
+import {
   toKeySet,
   useDataTableSelection,
   type AppDataTableSelection,
@@ -27,19 +29,12 @@ import {
 } from './useDataTableSelection.js'
 import type { DataTableColumn, TableColumnSettingsController } from './useTableColumnSettings.js'
 
-export type { AppDataTableSort }
-
-export interface AppDataTableDisplayContextValue {
-  compact: boolean
-}
-
-const DEFAULT_DISPLAY_CONTEXT: AppDataTableDisplayContextValue = { compact: false }
-const COMPACT_DISPLAY_CONTEXT: AppDataTableDisplayContextValue = { compact: true }
-
-export const AppDataTableDisplayContext = createContext<AppDataTableDisplayContextValue>(DEFAULT_DISPLAY_CONTEXT)
-
-export function useAppDataTableCompact(): boolean {
-  return useContext(AppDataTableDisplayContext).compact
+export {
+  AppDataTableDisplayContext,
+  useAppDataTableCompact,
+  type AppDataTableDisplayContextValue,
+  type AppDataTableSort,
+  type RowDataAttributes,
 }
 
 export interface MobileCardRenderContext<T> {
@@ -77,8 +72,6 @@ export interface AppDataTableExpandable<T> {
   collapseLabel?: (row: T, index: number) => string
 }
 
-export type RowDataAttributes = Record<string, string | number | boolean | undefined>
-
 export interface AppDataTableProps<T> {
   columns: readonly DataTableColumn<T>[]
   /** Optional column settings controller; when passed, overrides raw columns with visibleColumns. */
@@ -115,29 +108,6 @@ export interface AppDataTableProps<T> {
   tableClassName?: string
 }
 
-const INTERACTIVE_CHILD_SELECTOR =
-  'button, a[href], input, textarea, select, label, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"], [contenteditable="true"], [data-row-click-ignore="true"]'
-
-function isInteractiveDescendant(event: MouseEvent<HTMLTableRowElement>): boolean {
-  const target = event.target
-  if (!(target instanceof Element)) return false
-  const interactive = target.closest(INTERACTIVE_CHILD_SELECTOR)
-  return Boolean(interactive && interactive !== event.currentTarget && event.currentTarget.contains(interactive))
-}
-
-function hasUnclippedMaxWidth(cls?: string): boolean {
-  return Boolean(cls && /\bmax-w-/.test(cls) && !/\boverflow-/.test(cls))
-}
-
-function normalizeDataAttributes(attrs?: RowDataAttributes): Record<string, string> {
-  if (!attrs) return {}
-  const normalized: Record<string, string> = {}
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value !== undefined) normalized[key.startsWith('data-') ? key : `data-${key}`] = String(value)
-  }
-  return normalized
-}
-
 export function AppDataTable<T>({
   columns,
   columnSettings,
@@ -169,6 +139,8 @@ export function AppDataTable<T>({
 }: AppDataTableProps<T>) {
   const { messages } = useWorkbenchUi()
   const t = messages.dataTable
+  const panelModeCtx = useContext(AppListPanelModeContext)
+  const publishPanelMode = panelModeCtx?.setMode
 
   const breakpointPx = responsiveBreakpoint === 'md' ? 768 : 1024
   const isWideViewport = useMediaQuery(`(min-width: ${breakpointPx}px)`, true)
@@ -202,6 +174,12 @@ export function AppDataTable<T>({
         : measuredWidth !== null
           ? measuredWidth < breakpointPx
           : !isWideViewport
+
+  useEffect(() => {
+    if (!publishPanelMode) return
+    publishPanelMode(renderAsCards ? 'cards' : 'table')
+    return () => publishPanelMode(null)
+  }, [publishPanelMode, renderAsCards])
 
   const activeColumns = columnSettings ? columnSettings.visibleColumns : columns
 
@@ -293,7 +271,8 @@ export function AppDataTable<T>({
           )}
           <div
             className={cn(
-              mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3',
+              mobileGridClassName ??
+                'p-[var(--app-density-pad)] grid grid-cols-1 md:grid-cols-2 gap-[var(--app-density-gap)]',
               fetching && 'opacity-65 transition-opacity',
             )}
             data-testid={mobileCardsTestId}
@@ -393,7 +372,7 @@ export function AppDataTable<T>({
                       >
                         {selectionCtrl && (
                           <td
-                            className="w-11 pl-5 pr-2 py-3.5 align-middle"
+                            className="w-11 pl-5 pr-2 py-[var(--app-density-row-py)] align-middle"
                             onClick={(e) => {
                               e.stopPropagation()
                             }}
@@ -413,7 +392,10 @@ export function AppDataTable<T>({
                         )}
                         {expandable && (
                           <td
-                            className={cn('w-10 py-3.5 align-middle', selectionCtrl ? 'px-1' : 'pl-4 pr-1')}
+                            className={cn(
+                              'w-10 py-[var(--app-density-row-py)] align-middle',
+                              selectionCtrl ? 'px-1' : 'pl-4 pr-1',
+                            )}
                             onClick={(e) => {
                               e.stopPropagation()
                             }}
@@ -446,7 +428,7 @@ export function AppDataTable<T>({
                           <td
                             key={col.key}
                             className={cn(
-                              'py-3.5',
+                              'py-[var(--app-density-row-py)]',
                               idx === 0 && !hasLeadingCol
                                 ? 'pl-5 pr-4'
                                 : idx === activeColumns.length - 1
@@ -463,7 +445,10 @@ export function AppDataTable<T>({
                       </tr>
                       {expanded && expandable && (
                         <tr data-expanded-row={String(key)}>
-                          <td colSpan={totalCols} className="bg-[var(--app-surface-muted)]/35 px-5 py-3.5">
+                          <td
+                            colSpan={totalCols}
+                            className="bg-[var(--app-surface-muted)]/35 px-5 py-[var(--app-density-row-py)]"
+                          >
                             {expandable.renderExpandedRow(row, rowIndex)}
                           </td>
                         </tr>

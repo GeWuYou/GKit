@@ -99,7 +99,7 @@ export function AppCommandPalette({
 }: AppCommandPaletteProps) {
   const { messages } = useWorkbenchUi()
   const [query, setQuery] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [activeItemId, setActiveItemId] = useState<string | null>(null)
   const listboxId = useId()
   const optionRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
 
@@ -141,13 +141,18 @@ export function AppCommandPalette({
   )
 
   useEffect(() => {
-    setActiveIndex(enabledIndices[0] ?? 0)
-  }, [query, open, enabledIndices])
+    if (!open) {
+      setActiveItemId(null)
+    }
+  }, [open])
 
-  const clampedIndex =
-    filtered.length > 0 && !filtered[activeIndex]?.disabled
-      ? Math.min(activeIndex, filtered.length - 1)
-      : (enabledIndices[0] ?? -1)
+  const clampedIndex = useMemo(() => {
+    if (activeItemId !== null) {
+      const matched = filtered.findIndex((item) => item.id === activeItemId && !item.disabled)
+      if (matched >= 0) return matched
+    }
+    return enabledIndices[0] ?? -1
+  }, [activeItemId, enabledIndices, filtered])
 
   const activeItem = clampedIndex >= 0 ? filtered[clampedIndex] : undefined
   const activeOptionId = activeItem ? `${listboxId}-opt-${activeItem.id}` : undefined
@@ -164,7 +169,7 @@ export function AppCommandPalette({
     if (item.disabled) return
     onOpenChange(false)
     setQuery('')
-    setActiveIndex(0)
+    setActiveItemId(null)
     item.onSelect()
   }
 
@@ -172,11 +177,13 @@ export function AppCommandPalette({
     if (enabledIndices.length === 0) return
     const currentPos = enabledIndices.indexOf(clampedIndex)
     if (currentPos < 0) {
-      setActiveIndex(enabledIndices[0]!)
+      const firstIdx = enabledIndices[0]!
+      setActiveItemId(filtered[firstIdx]?.id ?? null)
       return
     }
     const nextPos = (currentPos + delta + enabledIndices.length) % enabledIndices.length
-    setActiveIndex(enabledIndices[nextPos]!)
+    const nextIdx = enabledIndices[nextPos]!
+    setActiveItemId(filtered[nextIdx]?.id ?? null)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -189,10 +196,12 @@ export function AppCommandPalette({
       moveSelection(-1)
     } else if (event.key === 'Home') {
       event.preventDefault()
-      setActiveIndex(enabledIndices[0]!)
+      const firstIdx = enabledIndices[0]!
+      setActiveItemId(filtered[firstIdx]?.id ?? null)
     } else if (event.key === 'End') {
       event.preventDefault()
-      setActiveIndex(enabledIndices[enabledIndices.length - 1]!)
+      const lastIdx = enabledIndices[enabledIndices.length - 1]!
+      setActiveItemId(filtered[lastIdx]?.id ?? null)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       if (activeItem && !activeItem.disabled) runItem(activeItem)
@@ -206,7 +215,7 @@ export function AppCommandPalette({
         onOpenChange(next)
         if (!next) {
           setQuery('')
-          setActiveIndex(0)
+          setActiveItemId(null)
         }
       }}
     >
@@ -264,6 +273,7 @@ export function AppCommandPalette({
                           else optionRefs.current.delete(item.id)
                         }}
                         type="button"
+                        tabIndex={-1}
                         data-action-layout="block"
                         role="option"
                         disabled={item.disabled}
@@ -271,7 +281,7 @@ export function AppCommandPalette({
                         aria-selected={isSelected}
                         data-active={isSelected ? 'true' : 'false'}
                         onMouseEnter={() => {
-                          if (!item.disabled) setActiveIndex(index)
+                          if (!item.disabled) setActiveItemId(item.id)
                         }}
                         onClick={() => runItem(item)}
                         className={cn(

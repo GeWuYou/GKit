@@ -23,6 +23,46 @@ interface StoredReloadAttempt {
   path: string
 }
 
+const DEFAULT_IN_FLIGHT_SCOPE = {}
+let inFlightReloadScopes = new WeakMap<object, Set<string>>()
+
+function resolveInFlightScope(win: Window | null, store: Storage | null): object {
+  return store ?? win ?? DEFAULT_IN_FLIGHT_SCOPE
+}
+
+function makeInFlightKey(storageKey: string, currentPath: string): string {
+  return `${storageKey}::${currentPath}`
+}
+
+function markReloadInFlight(scope: object, key: string): void {
+  let set = inFlightReloadScopes.get(scope)
+  if (!set) {
+    set = new Set<string>()
+    inFlightReloadScopes.set(scope, set)
+  }
+  set.add(key)
+}
+
+/**
+ * Returns `true` if a chunk-recovery page reload has already been triggered during the
+ * current page lifetime for the matching storage/window scope and path.
+ */
+export function isChunkReloadInFlight(options: ChunkRecoveryOptions = {}): boolean {
+  const win = resolveWindow(options.win)
+  const store = resolveStorage(win, options.storage)
+  const storageKey = options.storageKey ?? DEFAULT_CHUNK_RELOAD_STORAGE_KEY
+  const currentPath = getCurrentPath(win)
+  const scope = resolveInFlightScope(win, store)
+  return Boolean(inFlightReloadScopes.get(scope)?.has(makeInFlightKey(storageKey, currentPath)))
+}
+
+/**
+ * Resets in-memory in-flight reload tracking (intended for test suites simulating a fresh page load).
+ */
+export function resetChunkRecoveryState(): void {
+  inFlightReloadScopes = new WeakMap<object, Set<string>>()
+}
+
 const CHUNK_ERROR_PATTERNS: readonly RegExp[] = [
   /failed to fetch dynamically imported module/i,
   /importing a module script failed/i,
@@ -124,6 +164,8 @@ export function attemptChunkReload(options: ChunkRecoveryOptions = {}): boolean 
     }
   }
 
+  markReloadInFlight(resolveInFlightScope(win, store), makeInFlightKey(storageKey, currentPath))
+
   if (options.onReload) {
     options.onReload()
   } else {
@@ -167,7 +209,7 @@ export function lazyWithChunkRecovery<T extends LazyChunkComponent>(
     try {
       return await factory()
     } catch (error) {
-      if (isChunkLoadError(error) && attemptChunkReload(options)) {
+      if (isChunkLoadError(error) && (attemptChunkReload(options) || isChunkReloadInFlight(options))) {
         return new Promise<{ default: T }>(() => {})
       }
       throw error

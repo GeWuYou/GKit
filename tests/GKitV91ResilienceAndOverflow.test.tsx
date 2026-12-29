@@ -10,6 +10,7 @@ import {
   installChunkErrorRecovery,
   isChunkLoadError,
   lazyWithChunkRecovery,
+  resetChunkRecoveryState,
   type DataTableColumn,
 } from '../src/index.js'
 
@@ -107,6 +108,9 @@ describe('GKit v0.9.1 Chunk Recovery', () => {
     await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
     expect(screen.getByTestId('loading')).toBeInTheDocument()
     unmount()
+
+    // Simulate a fresh page lifetime after reload where sessionStorage cooldown still persists
+    resetChunkRecoveryState()
 
     // Second failure within cooldown rethrows cleanly into AppErrorBoundary
     const BubblingLazy = lazyWithChunkRecovery(() => Promise.reject<{ default: ComponentType }>(chunkErr), {

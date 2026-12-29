@@ -169,8 +169,8 @@ test.describe('GKit v0.9.0 Real-Browser QA Suite', () => {
     await expect(dialog).toBeVisible()
 
     const insetResult = await overlayInsetAudit(page, {
-      containerSelector: '[role="dialog"]',
-      minInsetPx: 0,
+      containerSelector: '[role="dialog"] [data-slot="dialog-body"] [data-radix-scroll-area-viewport]',
+      minInsetPx: 16,
     })
     expect(insetResult.findings).toEqual([])
 
@@ -399,5 +399,54 @@ test.describe('GKit v0.9.0 Real-Browser QA Suite', () => {
     expect(durationBox).not.toBeNull()
     expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width + 1)
     expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(durationBox!.x + 1)
+  })
+
+  test('v0.9.3 P0/P1 real-browser checks: CodeEditor Esc+Tab release, TreeView setsize/posinset, ConfirmDialog reason hint, NotificationDrawer zero double padding', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(storyUrl('gkit-workbenchv9--default', 'light'))
+    await page.waitForSelector('[data-testid="qa-v9-code-editor"]')
+
+    // 1. AppCodeEditor WCAG 2.1.2 Escape-releases-Tab mode
+    const editorTextarea = page.getByRole('textbox', { name: 'Configuration JSON editor' })
+    const tabHint = page.locator('[data-testid="qa-v9-code-editor"] [data-testid="code-editor-tab-hint"]')
+    await expect(tabHint).toHaveAttribute('data-tab-released', 'false')
+    await editorTextarea.focus()
+    await page.keyboard.press('Escape')
+    await expect(tabHint).toHaveAttribute('data-tab-released', 'true')
+    await page.keyboard.press('Tab')
+    await expect(editorTextarea).not.toBeFocused()
+
+    // 2. AppTreeView aria-setsize & aria-posinset
+    const tree = page.locator('[data-testid="qa-v9-tree"]')
+    const srcItem = tree.getByRole('treeitem', { name: 'src' })
+    await expect(srcItem).toHaveAttribute('aria-posinset', '1')
+    const setSize = Number(await srcItem.getAttribute('aria-setsize'))
+    expect(setSize).toBeGreaterThanOrEqual(1)
+
+    // 3. AppNotificationDrawer has zero outer horizontal padding on sm+ body wrapper (no double 48px padding)
+    await page.getByRole('button', { name: /Notifications \(2 unread\)/i }).click()
+    const drawer = page.getByRole('dialog', { name: 'Notifications' })
+    await expect(drawer).toBeVisible()
+    const bodyPadLeft = await drawer
+      .locator('[data-slot="dialog-body"]')
+      .evaluate((el) => Number.parseFloat(window.getComputedStyle(el).paddingLeft))
+    expect(bodyPadLeft).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(drawer).toBeHidden()
+
+    // 4. ConfirmDialog displays visible reason validation hint when reason is below minLength
+    await page.goto(storyUrl('gkit-overlays--default', 'light'))
+    await page.click('[data-testid="qa-open-confirm"]')
+    const alertDlg = page.getByRole('alertdialog')
+    await expect(alertDlg).toBeVisible()
+    const reasonHint = alertDlg.getByTestId('confirm-reason-hint')
+    await expect(reasonHint).toBeVisible()
+    await expect(reasonHint).toContainText('4')
+    await alertDlg.getByLabel('Deletion reason').fill('Valid deletion reason')
+    await expect(reasonHint).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(alertDlg).toBeHidden()
   })
 })

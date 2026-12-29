@@ -20,7 +20,7 @@ import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppScrollArea } from './AppScrollArea.js'
 import { Badge, type BadgeProps } from './Badge.js'
 import { Button } from './Button.js'
-import { EmptyState } from './Controls.js'
+import { EmptyState, Skeleton } from './Controls.js'
 import { AppDrawer } from './Dialog.js'
 
 export type ActivityJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -44,6 +44,12 @@ export interface ActivityQueueDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   items: readonly ActivityJobItem[]
+  /** Optional custom slot rendered above the queue list (e.g. quick job launcher form or filters). */
+  topSlot?: ReactNode
+  /** Render skeleton placeholders while initial queue state is loading. */
+  loading?: boolean
+  /** Optional queue-level error banner rendered above the list. */
+  error?: ReactNode
   title?: ReactNode
   description?: ReactNode
   side?: 'left' | 'right' | 'bottom'
@@ -132,6 +138,9 @@ export function ActivityQueueDrawer({
   open,
   onOpenChange,
   items,
+  topSlot,
+  loading = false,
+  error,
   title,
   description,
   side = 'right',
@@ -178,149 +187,177 @@ export function ActivityQueueDrawer({
       footer={footer}
       className={className}
     >
-      {items.length === 0 ? (
-        <EmptyState title={emptyTitle ?? t.empty} description={emptyDescription} size="sm" />
-      ) : (
-        <div className="space-y-3">
-          {items.map((item) => {
-            const logs = item.logs ?? []
-            const hasLogs = logs.length > 0
-            const logsOpen = expandedLogs.has(item.id)
-            const clampedProgress =
-              typeof item.progress === 'number' && Number.isFinite(item.progress)
-                ? Math.min(100, Math.max(0, Math.round(item.progress)))
-                : null
-            const allowCancel = Boolean(
-              onCancel && (item.canCancel ?? (item.status === 'queued' || item.status === 'running')),
-            )
-            const allowRetry = Boolean(
-              onRetry && (item.canRetry ?? (item.status === 'failed' || item.status === 'cancelled')),
-            )
-            const timestamp =
-              item.createdAt !== undefined
-                ? formatTimeOnly(item.createdAt, { locale, timeZone, includeSeconds: false })
-                : null
+      <div className="space-y-3">
+        {topSlot && <div data-slot="activity-queue-top-slot">{topSlot}</div>}
 
-            return (
-              <div
-                key={item.id}
-                data-slot="activity-job-item"
-                data-status={item.status}
-                className="space-y-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <span className="mt-0.5 shrink-0">
-                      <StatusIcon status={item.status} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-[var(--app-fg)]">{item.title}</div>
-                      {item.subtitle && (
-                        <div className="truncate text-xs text-[var(--app-fg-muted)]">{item.subtitle}</div>
-                      )}
-                    </div>
-                  </div>
+        {error && (
+          <div
+            role="alert"
+            data-slot="activity-queue-error"
+            className="flex items-start gap-2 rounded-xl border border-[var(--app-danger-border)] bg-[var(--app-danger-soft)] px-3 py-2.5 text-xs text-[var(--app-danger)]"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1 break-words">{error}</div>
+          </div>
+        )}
 
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {timestamp && (
-                      <span className="font-mono text-[11px] tabular-nums text-[var(--app-fg-faint)]">{timestamp}</span>
-                    )}
-                    <Badge
-                      variant={STATUS_BADGE_VARIANT[item.status]}
-                      dot={item.status === 'running'}
-                      pulse={item.status === 'running'}
-                    >
-                      {item.statusLabel ?? item.status}
-                    </Badge>
-                  </div>
-                </div>
+        {loading ? (
+          <div
+            data-slot="activity-queue-loading"
+            aria-busy="true"
+            aria-label={messages.common.loading}
+            className="space-y-2.5"
+          >
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-16 w-full rounded-xl" />
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState title={emptyTitle ?? t.empty} description={emptyDescription} size="sm" />
+        ) : (
+          <div className="space-y-3">
+            {items.map((item) => {
+              const logs = item.logs ?? []
+              const hasLogs = logs.length > 0
+              const logsOpen = expandedLogs.has(item.id)
+              const clampedProgress =
+                typeof item.progress === 'number' && Number.isFinite(item.progress)
+                  ? Math.min(100, Math.max(0, Math.round(item.progress)))
+                  : null
+              const allowCancel = Boolean(
+                onCancel && (item.canCancel ?? (item.status === 'queued' || item.status === 'running')),
+              )
+              const allowRetry = Boolean(
+                onRetry && (item.canRetry ?? (item.status === 'failed' || item.status === 'cancelled')),
+              )
+              const timestamp =
+                item.createdAt !== undefined
+                  ? formatTimeOnly(item.createdAt, { locale, timeZone, includeSeconds: false })
+                  : null
 
-                {(item.status === 'running' || clampedProgress !== null) && (
-                  <div className="space-y-1">
-                    <div
-                      role="progressbar"
-                      aria-label={item.title}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={clampedProgress ?? undefined}
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--app-surface-muted)]"
-                    >
-                      <div
-                        style={{ width: clampedProgress !== null ? `${clampedProgress}%` : '45%' }}
-                        className={cn(
-                          'h-full rounded-full transition-all duration-[var(--app-motion-ui)]',
-                          item.status === 'failed'
-                            ? 'bg-[var(--app-danger)]'
-                            : item.status === 'succeeded'
-                              ? 'bg-[var(--app-success)]'
-                              : 'bg-[var(--app-primary)]',
-                          item.status === 'running' && clampedProgress === null && 'animate-pulse',
+              return (
+                <div
+                  key={item.id}
+                  data-slot="activity-job-item"
+                  data-status={item.status}
+                  className="space-y-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span className="mt-0.5 shrink-0">
+                        <StatusIcon status={item.status} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium text-[var(--app-fg)]">{item.title}</div>
+                        {item.subtitle && (
+                          <div className="truncate text-xs text-[var(--app-fg-muted)]">{item.subtitle}</div>
                         )}
-                      />
-                    </div>
-                    {clampedProgress !== null && (
-                      <div className="text-right font-mono text-[11px] tabular-nums text-[var(--app-fg-faint)]">
-                        {clampedProgress}%
                       </div>
-                    )}
-                  </div>
-                )}
+                    </div>
 
-                {item.errorMessage && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-1.5 rounded-lg border border-[var(--app-danger-border)] bg-[var(--app-danger-soft)] px-2.5 py-2 text-xs text-[var(--app-danger)]"
-                  >
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 break-words">{item.errorMessage}</span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {timestamp && (
+                        <span className="font-mono text-[11px] tabular-nums text-[var(--app-fg-faint)]">
+                          {timestamp}
+                        </span>
+                      )}
+                      <Badge
+                        variant={STATUS_BADGE_VARIANT[item.status]}
+                        dot={item.status === 'running'}
+                        pulse={item.status === 'running'}
+                      >
+                        {item.statusLabel ?? item.status}
+                      </Badge>
+                    </div>
                   </div>
-                )}
 
-                {(hasLogs || allowCancel || allowRetry) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div>
-                      {hasLogs && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-expanded={logsOpen}
-                          onClick={() => toggleLogs(item.id)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t.logs}</span>
-                          {logsOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  {(item.status === 'running' || clampedProgress !== null) && (
+                    <div className="space-y-1">
+                      <div
+                        role="progressbar"
+                        aria-label={item.title}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={clampedProgress ?? undefined}
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--app-surface-muted)]"
+                      >
+                        <div
+                          style={{ width: clampedProgress !== null ? `${clampedProgress}%` : '45%' }}
+                          className={cn(
+                            'h-full rounded-full transition-all duration-[var(--app-motion-ui)]',
+                            item.status === 'failed'
+                              ? 'bg-[var(--app-danger)]'
+                              : item.status === 'succeeded'
+                                ? 'bg-[var(--app-success)]'
+                                : 'bg-[var(--app-primary)]',
+                            item.status === 'running' && clampedProgress === null && 'animate-pulse',
                           )}
-                        </Button>
+                        />
+                      </div>
+                      {clampedProgress !== null && (
+                        <div className="text-right font-mono text-[11px] tabular-nums text-[var(--app-fg-faint)]">
+                          {clampedProgress}%
+                        </div>
                       )}
                     </div>
+                  )}
 
-                    <div className="flex items-center gap-1.5">
-                      {allowCancel && (
-                        <Button type="button" variant="outline" size="sm" onClick={() => onCancel?.(item.id)}>
-                          {t.cancel}
-                        </Button>
-                      )}
-                      {allowRetry && (
-                        <Button type="button" variant="soft" size="sm" onClick={() => onRetry?.(item.id)}>
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t.retry}</span>
-                        </Button>
-                      )}
+                  {item.errorMessage && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-1.5 rounded-lg border border-[var(--app-danger-border)] bg-[var(--app-danger-soft)] px-2.5 py-2 text-xs text-[var(--app-danger)]"
+                    >
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words">{item.errorMessage}</span>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {hasLogs && logsOpen && <StreamingLogViewer jobId={item.id} logs={logs} />}
-              </div>
-            )
-          })}
-        </div>
-      )}
+                  {(hasLogs || allowCancel || allowRetry) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div>
+                        {hasLogs && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-expanded={logsOpen}
+                            onClick={() => toggleLogs(item.id)}
+                            className="h-7 px-2 text-xs"
+                          >
+                            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{t.logs}</span>
+                            {logsOpen ? (
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </Button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {allowCancel && (
+                          <Button type="button" variant="outline" size="sm" onClick={() => onCancel?.(item.id)}>
+                            {t.cancel}
+                          </Button>
+                        )}
+                        {allowRetry && (
+                          <Button type="button" variant="soft" size="sm" onClick={() => onRetry?.(item.id)}>
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{t.retry}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {hasLogs && logsOpen && <StreamingLogViewer jobId={item.id} logs={logs} />}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
     </AppDrawer>
   )
 }

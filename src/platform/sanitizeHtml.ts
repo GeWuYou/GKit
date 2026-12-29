@@ -8,6 +8,13 @@ export interface SanitizeRichHtmlOptions {
   readonly allowAttrs?: readonly string[] | Readonly<Record<string, readonly string[]>>
   /** Allowed URL schemes without trailing colon (e.g. `['http', 'https', 'mailto']`). */
   readonly allowProtocols?: readonly string[]
+  /** Opt in to preserving `class` attributes on allowed elements. Defaults to `false`. */
+  readonly allowClasses?: boolean
+  /**
+   * Optional allowlist of CSS class name prefixes (e.g. `['prose-', 'language-']`).
+   * When provided and non-empty, keeps only class tokens matching at least one prefix.
+   */
+  readonly allowedClassPrefixes?: readonly string[]
 }
 
 const DEFAULT_ALLOW_TAGS: readonly string[] =
@@ -16,7 +23,7 @@ const DEFAULT_ALLOW_TAGS: readonly string[] =
   )
 
 const DEFAULT_ALLOW_ATTRS: Readonly<Record<string, readonly string[]>> = {
-  '*': ['class', 'dir', 'lang'],
+  '*': ['dir', 'lang'],
   a: ['href', 'target', 'rel'],
   img: ['src', 'alt', 'width', 'height'],
   ol: ['start', 'type'],
@@ -229,6 +236,14 @@ function parseAttributes(html: string, startPos: number): ParsedTagResult {
   return { nextIndex: pos, selfClosing, attrs, invalidAnglePos: null }
 }
 
+function filterClassList(rawValue: string, prefixes: readonly string[]): string {
+  const tokens = rawValue
+    .split(/\s+/)
+    .map((tok) => tok.trim())
+    .filter((tok) => tok.length > 0 && (prefixes.length === 0 || prefixes.some((prefix) => tok.startsWith(prefix))))
+  return tokens.join(' ')
+}
+
 function findRawCloseTagEnd(html: string, fromPos: number, tag: string): number {
   const re = new RegExp(`</${tag}(?:[\\s/>]|$)`, 'gi')
   re.lastIndex = fromPos
@@ -255,6 +270,8 @@ export function sanitizeRichHtml(html: string, options: SanitizeRichHtmlOptions 
       .filter((t) => t.length > 0 && !DROP_SUBTREE_TAGS.has(t)),
   )
   const isAttrAllowed = buildAttrAllowChecker(options.allowAttrs)
+  const classPrefixes = (options.allowedClassPrefixes ?? []).map((p) => p.trim()).filter(Boolean)
+  const allowClassesByOption = Boolean(options.allowClasses) || classPrefixes.length > 0
   const allowedProtocols = new Set(
     (options.allowProtocols ?? DEFAULT_ALLOW_PROTOCOLS)
       .map((p) => p.trim().toLowerCase().replace(/:+$/, ''))
@@ -369,9 +386,7 @@ export function sanitizeRichHtml(html: string, options: SanitizeRichHtmlOptions 
 
       if (DROP_SUBTREE_TAGS.has(tag)) {
         if (RAW_TEXT_DROP_TAGS.has(tag)) {
-          if (dropStack.length === 0) {
-            i = findRawCloseTagEnd(html, i, tag)
-          }
+          i = findRawCloseTagEnd(html, i, tag)
         } else if (!VOID_TAGS.has(tag) && !parsed.selfClosing) {
           dropStack.push(tag)
         }
@@ -385,6 +400,14 @@ export function sanitizeRichHtml(html: string, options: SanitizeRichHtmlOptions 
       const keptAttrs = new Map<string, string>()
       for (const [attrName, rawVal] of parsed.attrs) {
         if (attrName.startsWith('on') || ALWAYS_FORBIDDEN_ATTRS.has(attrName)) continue
+        const isClassAttr = attrName === 'class'
+        if (isClassAttr) {
+          if (!allowClassesByOption && !isAttrAllowed(tag, attrName)) continue
+          const decodedClass = decodeHtmlEntities(rawVal)
+          const filteredClass = filterClassList(decodedClass, classPrefixes)
+          if (filteredClass) keptAttrs.set('class', filteredClass)
+          continue
+        }
         if (!isAttrAllowed(tag, attrName)) continue
         const decodedVal = decodeHtmlEntities(rawVal)
         if (URL_ATTRS.has(attrName) && !isSafeUrl(rawVal, allowedProtocols)) continue

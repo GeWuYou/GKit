@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Eye } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye } from 'lucide-react'
+import { AppActionTooltip } from '../components/ui/AppActionTooltip.js'
 import { AppSegmentedControl } from '../components/ui/AppSegmentedControl.js'
 import { AppSlider } from '../components/ui/AppSlider.js'
 import { Badge } from '../components/ui/Badge.js'
@@ -51,8 +52,18 @@ export interface AppCompareLightboxProps {
   sidePanel?: ReactNode
   /** Optional review pins rendered over the image comparison stage. */
   pins?: readonly MediaComparePin[]
+  /** Controlled active pin ID synchronized between numbered pins and external pin lists. */
+  activePinId?: string | null
+  /** Callback invoked when a numbered review pin is selected. */
+  onPinSelect?: (id: string) => void
   /** Optional click-to-add pin callback (protected by a `< 4px` pointer-travel drag guard). */
   onPinAdd?: (coords: MediaComparePinCoords) => void
+  /** Optional previous-asset handler for dailies/review queue navigation. */
+  onPrevAsset?: () => void
+  /** Optional next-asset handler for dailies/review queue navigation. */
+  onNextAsset?: () => void
+  /** Optional queue position indicator (e.g. `"3 / 12"`) displayed between prev/next controls. */
+  positionLabel?: string
   /** Optional extra controls rendered in the sticky dialog header alongside title/subtitle. */
   headerExtra?: ReactNode
   /** Optional consumer footer actions (left-aligned in sticky footer). */
@@ -85,7 +96,12 @@ export function AppCompareLightbox({
   fps = 24,
   sidePanel,
   pins,
+  activePinId,
+  onPinSelect,
   onPinAdd,
+  onPrevAsset,
+  onNextAsset,
+  positionLabel,
   headerExtra,
   footerActions,
   footerExtra,
@@ -96,6 +112,7 @@ export function AppCompareLightbox({
   const [internalMode, setInternalMode] = useState<MediaCompareMode>(defaultMode)
   const [internalBackdrop, setInternalBackdrop] = useState<MediaBackdropId>(defaultBackdrop)
   const [zoom, setZoom] = useState(1)
+  const [fitMode, setFitMode] = useState(true)
   const [pixelated, setPixelated] = useState(defaultPixelated)
   const [splitPct, setSplitPct] = useState(50)
   const [onionOpacity, setOnionOpacity] = useState(50)
@@ -195,13 +212,17 @@ export function AppCompareLightbox({
   }, [modes, messages.media])
 
   const pinOverlay =
-    (pins && pins.length > 0) || onPinAdd ? <CompareLightboxPinOverlay pins={pins} onPinAdd={onPinAdd} /> : undefined
+    (pins && pins.length > 0) || onPinAdd ? (
+      <CompareLightboxPinOverlay pins={pins} activePinId={activePinId} onPinSelect={onPinSelect} onPinAdd={onPinAdd} />
+    ) : undefined
 
   const sharedCanvasProps = {
     backdrop,
     backdropPresets,
     zoom,
     onZoomChange: setZoom,
+    fitMode,
+    onFitModeChange: setFitMode,
     pixelated,
     onPixelatedChange: setPixelated,
   }
@@ -372,7 +393,49 @@ export function AppCompareLightbox({
                 <span className="font-mono text-xs font-normal text-[var(--app-fg-muted)]">{asset.subtitle}</span>
               ) : null}
             </DialogTitle>
-            {headerExtra ? <div className="flex shrink-0 items-center gap-2">{headerExtra}</div> : null}
+            {(onPrevAsset || onNextAsset || positionLabel || headerExtra) && (
+              <div className="flex shrink-0 items-center gap-2">
+                {(onPrevAsset || onNextAsset || positionLabel) && (
+                  <div data-slot="compare-asset-nav" className="flex items-center gap-1">
+                    {onPrevAsset && (
+                      <AppActionTooltip content={messages.media.prevAsset}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="iconSm"
+                          aria-label={messages.media.prevAsset}
+                          onClick={onPrevAsset}
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </AppActionTooltip>
+                    )}
+                    {positionLabel && (
+                      <span
+                        data-testid="compare-position-label"
+                        className="px-1.5 font-mono text-xs tabular-nums text-[var(--app-fg-muted)]"
+                      >
+                        {positionLabel}
+                      </span>
+                    )}
+                    {onNextAsset && (
+                      <AppActionTooltip content={messages.media.nextAsset}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="iconSm"
+                          aria-label={messages.media.nextAsset}
+                          onClick={onNextAsset}
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </AppActionTooltip>
+                    )}
+                  </div>
+                )}
+                {headerExtra}
+              </div>
+            )}
           </div>
           <DialogDescription className="sr-only">{messages.media.sideBySide}</DialogDescription>
         </DialogHeader>
