@@ -13,6 +13,8 @@ export interface UseEventStreamInvalidationOptions {
   onReconnect?: () => void | Promise<unknown>
   /** When `true`, incoming invalidations are buffered and flushed when resumed. Defaults to `false`. */
   paused?: boolean
+  /** Maximum number of raw `events` retained while paused (keeps newest). Defaults to `200`. */
+  maxBufferedEvents?: number
   /** Optional explicit `EventStreamClient`. When omitted, binds to `<LiveRefreshProvider>`. */
   client?: EventStreamClient | null
 }
@@ -22,10 +24,15 @@ export interface UseEventStreamInvalidationResult {
   isPaused: boolean
   bufferedTopics: readonly string[]
   bufferedCount: number
+  /** Number of oldest buffered events dropped after exceeding `maxBufferedEvents`. */
+  droppedBufferedEventCount: number
+  /** `true` when buffered raw events overflowed `maxBufferedEvents` while paused. */
+  bufferedEventsOverflowed: boolean
   flush: () => void
   clearBuffer: () => void
 }
 
+export const DEFAULT_MAX_BUFFERED_EVENTS = 200
 const ALL_TOPICS: readonly string[] = ['*']
 
 function matchesTopicFilter(watched: readonly string[], incoming: readonly string[]): boolean {
@@ -45,41 +52,55 @@ function matchesScopeFilter(watched: readonly string[] | undefined, incoming: re
 export function useEventStreamInvalidation(
   options: UseEventStreamInvalidationOptions,
 ): UseEventStreamInvalidationResult {
-  const { topics = ALL_TOPICS, scopes, onInvalidate, onReconnect, paused = false, client } = options
+  const {
+    topics = ALL_TOPICS,
+    scopes,
+    onInvalidate,
+    onReconnect,
+    paused = false,
+    maxBufferedEvents = DEFAULT_MAX_BUFFERED_EVENTS,
+    client,
+  } = options
 
   const ctx = useLiveRefresh()
   const [clientStatus, setClientStatus] = useState<RealtimeConnectionStatus>(() => client?.getStatus() ?? 'idle')
   const status = client ? clientStatus : ctx.status
 
   const [bufferedTopics, setBufferedTopics] = useState<readonly string[]>([])
+  const [droppedBufferedEventCount, setDroppedBufferedEventCount] = useState(0)
 
   const bufferRef = useRef<{
     topics: Set<string>
     scopes: Set<string>
     events: RealtimeEvent[]
+    droppedEvents: number
     pendingReconnect: boolean
   }>({
     topics: new Set(),
     scopes: new Set(),
     events: [],
+    droppedEvents: 0,
     pendingReconnect: false,
   })
 
-  const latestRef = useRef({ topics, scopes, onInvalidate, onReconnect, paused })
-  latestRef.current = { topics, scopes, onInvalidate, onReconnect, paused }
+  const latestRef = useRef({ topics, scopes, onInvalidate, onReconnect, paused, maxBufferedEvents })
+  latestRef.current = { topics, scopes, onInvalidate, onReconnect, paused, maxBufferedEvents }
   const prevStatusRef = useRef<RealtimeConnectionStatus>(status)
   const hadConnectedOnceRef = useRef(status === 'connected')
 
   const syncBufferState = useCallback(() => {
     setBufferedTopics(Array.from(bufferRef.current.topics))
+    setDroppedBufferedEventCount(bufferRef.current.droppedEvents)
   }, [])
 
   const clearBuffer = useCallback(() => {
     bufferRef.current.topics.clear()
     bufferRef.current.scopes.clear()
     bufferRef.current.events = []
+    bufferRef.current.droppedEvents = 0
     bufferRef.current.pendingReconnect = false
     setBufferedTopics([])
+    setDroppedBufferedEventCount(0)
   }, [])
 
   const flush = useCallback(() => {
@@ -97,7 +118,9 @@ export function useEventStreamInvalidation(
       buf.topics.clear()
       buf.scopes.clear()
       buf.events = []
+      buf.droppedEvents = 0
       setBufferedTopics([])
+      setDroppedBufferedEventCount(0)
       void latestRef.current.onInvalidate(mergedTopics, mergedPayload)
     }
 
@@ -122,7 +145,15 @@ export function useEventStreamInvalidation(
       if (current.paused) {
         for (const t of invalidation.topics) bufferRef.current.topics.add(t)
         for (const s of invalidation.scopes) bufferRef.current.scopes.add(s)
-        bufferRef.current.events.push(...invalidation.events)
+        if (invalidation.events.length > 0) {
+          const cap = Math.max(1, Math.floor(current.maxBufferedEvents))
+          bufferRef.current.events.push(...invalidation.events)
+          if (bufferRef.current.events.length > cap) {
+            const overflow = bufferRef.current.events.length - cap
+            bufferRef.current.events = bufferRef.current.events.slice(-cap)
+            bufferRef.current.droppedEvents += overflow
+          }
+        }
         syncBufferState()
         return
       }
@@ -165,6 +196,8 @@ export function useEventStreamInvalidation(
     isPaused: paused,
     bufferedTopics,
     bufferedCount: bufferedTopics.length,
+    droppedBufferedEventCount,
+    bufferedEventsOverflowed: droppedBufferedEventCount > 0,
     flush,
     clearBuffer,
   }

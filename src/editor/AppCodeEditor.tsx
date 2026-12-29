@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { AppScrollArea } from '../components/ui/AppScrollArea.js'
 import { cn } from '../lib/cn.js'
@@ -21,6 +21,12 @@ export interface AppCodeEditorProps {
   readOnly?: boolean
   diagnostics?: readonly CodeEditorDiagnostic[]
   lineNumbers?: boolean
+  /**
+   * Capture `Tab` / `Shift+Tab` for 2-space indentation/outdentation.
+   * Includes WCAG 2.1.2 Escape-releases-Tab mode: press `Escape` to let the next `Tab`/`Shift+Tab` leave focus.
+   * Defaults to `true`.
+   */
+  indentWithTab?: boolean
   onSave?: (value: string) => void
   placeholder?: string
   ariaLabel?: string
@@ -72,10 +78,46 @@ function formatCssDimension(value: number | string | undefined): string | undefi
   return typeof value === 'number' ? `${value}px` : value
 }
 
+function computeOutdentEdit(
+  source: string,
+  selectionStart: number,
+  selectionEnd: number,
+): { next: string; start: number; end: number } | null {
+  const lineStart = source.lastIndexOf('\n', Math.max(0, selectionStart - 1)) + 1
+  const blockEndIdx = source.indexOf('\n', selectionEnd)
+  const blockEnd = blockEndIdx === -1 ? source.length : blockEndIdx
+  const block = source.slice(lineStart, blockEnd)
+  const blockLines = block.split('\n')
+
+  let changed = false
+  let firstLineRemoved = 0
+  let totalRemoved = 0
+
+  const outdentedLines = blockLines.map((line, idx) => {
+    let remove = 0
+    if (line.startsWith('  ')) remove = 2
+    else if (line.startsWith(' ') || line.startsWith('\t')) remove = 1
+    if (remove > 0) {
+      changed = true
+      if (idx === 0) firstLineRemoved = remove
+      totalRemoved += remove
+      return line.slice(remove)
+    }
+    return line
+  })
+
+  if (!changed) return null
+
+  const next = `${source.slice(0, lineStart)}${outdentedLines.join('\n')}${source.slice(blockEnd)}`
+  const nextStart = Math.max(lineStart, selectionStart - firstLineRemoved)
+  const nextEnd = Math.max(nextStart, selectionEnd - totalRemoved)
+  return { next, start: nextStart, end: nextEnd }
+}
+
 /**
  * Lightweight, zero-dependency code/config editor with synchronized line-number gutter,
- * built-in JSON syntax validation, external diagnostics bar, 2-space Tab insertion,
- * Mod+S save callback, and `<AppScrollArea>` viewport scrolling.
+ * built-in JSON syntax validation, external diagnostics bar, WCAG 2.1.2 Escape-releases-Tab
+ * 2-space Tab/Shift+Tab indentation, Mod+S save callback, and `<AppScrollArea>` viewport scrolling.
  */
 export function AppCodeEditor({
   value,
@@ -84,6 +126,7 @@ export function AppCodeEditor({
   readOnly = false,
   diagnostics,
   lineNumbers = true,
+  indentWithTab = true,
   onSave,
   placeholder,
   ariaLabel,
@@ -94,6 +137,14 @@ export function AppCodeEditor({
 }: AppCodeEditorProps) {
   const { messages } = useWorkbenchUi()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const hintId = useId()
+  const [tabFocusReleased, setTabFocusReleased] = useState(false)
+
+  useEffect(() => {
+    if (!indentWithTab || readOnly) {
+      setTabFocusReleased(false)
+    }
+  }, [indentWithTab, readOnly])
 
   const lines = useMemo(() => value.split(/\r?\n/), [value])
   const lineCount = Math.max(1, lines.length)
@@ -133,16 +184,39 @@ export function AppCodeEditor({
     (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
         event.preventDefault()
+        event.stopPropagation()
         onSave?.(value)
         return
       }
 
-      if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (readOnly) return
+      if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        if (indentWithTab && !readOnly && !tabFocusReleased) {
+          event.stopPropagation()
+          setTabFocusReleased(true)
+        }
+        return
+      }
+
+      if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (readOnly || !indentWithTab || tabFocusReleased) return
         event.preventDefault()
         const target = event.currentTarget
         const start = target.selectionStart ?? value.length
         const end = target.selectionEnd ?? value.length
+
+        if (event.shiftKey) {
+          const outdent = computeOutdentEdit(value, start, end)
+          if (!outdent) return
+          onChange?.(outdent.next)
+          queueMicrotask(() => {
+            if (textareaRef.current) {
+              textareaRef.current.selectionStart = outdent.start
+              textareaRef.current.selectionEnd = outdent.end
+            }
+          })
+          return
+        }
+
         const next = `${value.slice(0, start)}  ${value.slice(end)}`
         onChange?.(next)
         const nextCaret = start + 2
@@ -152,9 +226,14 @@ export function AppCodeEditor({
             textareaRef.current.selectionEnd = nextCaret
           }
         })
+        return
+      }
+
+      if (tabFocusReleased && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        setTabFocusReleased(false)
       }
     },
-    [onChange, onSave, readOnly, value],
+    [indentWithTab, onChange, onSave, readOnly, tabFocusReleased, value],
   )
 
   const resolvedAriaLabel = ariaLabel ?? messages.editor.codeAriaLabel
@@ -225,6 +304,7 @@ export function AppCodeEditor({
             value={value}
             readOnly={readOnly}
             aria-label={resolvedAriaLabel}
+            aria-describedby={indentWithTab && !readOnly ? hintId : undefined}
             aria-invalid={errorCount > 0 || undefined}
             placeholder={placeholder}
             rows={effectiveRows}
@@ -233,7 +313,13 @@ export function AppCodeEditor({
             autoCapitalize="off"
             autoComplete="off"
             autoCorrect="off"
-            onChange={(e) => onChange?.(e.target.value)}
+            onChange={(e) => {
+              if (tabFocusReleased) setTabFocusReleased(false)
+              onChange?.(e.target.value)
+            }}
+            onBlur={() => {
+              if (tabFocusReleased) setTabFocusReleased(false)
+            }}
             onKeyDown={handleKeyDown}
             style={{
               height: `calc(${effectiveRows} * 1.5rem + 1.5rem)`,
@@ -264,7 +350,24 @@ export function AppCodeEditor({
           </span>
         </div>
 
-        <span className="font-mono text-[11px] uppercase tracking-wide text-[var(--app-fg-muted)]">{language}</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {indentWithTab && !readOnly && (
+            <span
+              id={hintId}
+              data-testid="code-editor-tab-hint"
+              data-tab-released={tabFocusReleased ? 'true' : 'false'}
+              role={tabFocusReleased ? 'status' : undefined}
+              aria-live={tabFocusReleased ? 'polite' : undefined}
+              className={cn(
+                'text-[11px]',
+                tabFocusReleased ? 'font-medium text-[var(--app-primary-text)]' : 'text-[var(--app-fg-muted)]',
+              )}
+            >
+              {tabFocusReleased ? messages.editor.tabEscapeActive : messages.editor.tabIndentHint}
+            </span>
+          )}
+          <span className="font-mono text-[11px] uppercase tracking-wide text-[var(--app-fg-muted)]">{language}</span>
+        </div>
       </div>
 
       {mergedDiagnostics.length > 0 && (

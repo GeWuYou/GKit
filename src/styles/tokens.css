@@ -1,5 +1,5 @@
 /*
- * @gewuyou/gkit-ui Design Tokens (v0.8.0)
+ * @gewuyou/gkit-ui Design Tokens (v0.9.3)
  * Three-layer authority: Primitive -> Semantic -> Component.
  * Supports light/dark modes, 4 accent presets (cobalt, sakura, astral, emerald),
  * calibrated D65 neutral surfaces ([data-surface='calibrated']), density modes,
@@ -118,7 +118,7 @@
   /* Semantic Statuses (Light, WCAG AA verified) */
   --app-success: #14704d;
   --app-warning: #9a4206;
-  --app-danger: #c82333;
+  --app-danger: #b91c2c;
   --app-info: #2459b8;
   --app-on-primary: #ffffff;
   --app-on-danger: #ffffff;
@@ -200,7 +200,7 @@
 [data-appearance-scope][data-accent='sakura'] {
   --app-primary: #d43261;
   --app-primary-hover: #be2653;
-  --app-primary-text: #b82853;
+  --app-primary-text: #b0234e;
   --app-accent-secondary: #5b8def;
 }
 

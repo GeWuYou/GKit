@@ -6,14 +6,20 @@ import { SkipLink } from '../ui/SkipLink.js'
 import { AppShellHeader } from './AppShellHeader.js'
 import { AppShellMobileBottomNav } from './AppShellMobileBottomNav.js'
 import { AppShellMoreSheet } from './AppShellMoreSheet.js'
-import { AppShellSidebar, type ShellLinkRenderProps, type ShellNavGroup, type ShellNavItem } from './AppShellSidebar.js'
+import {
+  AppShellSidebar,
+  type ShellLinkRenderProps,
+  type ShellNavGroup,
+  type ShellNavItem,
+  type ShellSidebarSlot,
+} from './AppShellSidebar.js'
 
 export interface AppWorkbenchShellProps {
   navGroups: readonly ShellNavGroup[]
   pathname: string
   pageTitle: ReactNode
-  brand?: ReactNode
-  sidebarFooter?: ReactNode
+  brand?: ShellSidebarSlot
+  sidebarFooter?: ShellSidebarSlot
   headerLeading?: ReactNode
   headerTrailing?: ReactNode
   tabStrip?: ReactNode

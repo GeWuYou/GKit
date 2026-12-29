@@ -25,6 +25,7 @@ export {
   type ScopedLiveRefreshResult,
 } from './liveRefresh.js'
 export {
+  DEFAULT_MAX_BUFFERED_EVENTS,
   useAdaptivePollInterval,
   useEventStreamInvalidation,
   type AdaptivePollStatus,

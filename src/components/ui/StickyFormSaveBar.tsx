@@ -14,7 +14,11 @@ export interface StickyFormSaveBarProps {
   saving?: boolean
   saveDisabled?: boolean
   resetDisabled?: boolean
-  onSave: () => void
+  /** Optional HTML form ID linked to the save button (pairs with `submitType="submit"`). */
+  form?: string
+  /** Button type for the save action (`'button'` by default; use `'submit'` for native `<form onSubmit>`). */
+  submitType?: 'button' | 'submit'
+  onSave?: () => void
   onReset?: () => void
   extra?: ReactNode
   className?: string
@@ -31,6 +35,8 @@ export function StickyFormSaveBar({
   saving = false,
   saveDisabled = false,
   resetDisabled = false,
+  form,
+  submitType = 'button',
   onSave,
   onReset,
   extra,
@@ -68,7 +74,14 @@ export function StickyFormSaveBar({
               {resetLabel}
             </Button>
           )}
-          <Button type="button" size="sm" disabled={saving || saveDisabled} onClick={onSave}>
+          <Button
+            type={submitType}
+            form={form}
+            size="sm"
+            loading={saving}
+            disabled={saving || saveDisabled}
+            onClick={submitType === 'submit' ? undefined : onSave}
+          >
             {saveLabel}
           </Button>
         </div>

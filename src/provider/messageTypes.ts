@@ -239,6 +239,8 @@ export interface WorkbenchUiMessages {
     zoomOut: string
     prevFrame: string
     nextFrame: string
+    prevAsset: string
+    nextAsset: string
     opacity: string
   }
   activityQueue: {
@@ -296,6 +298,8 @@ export interface WorkbenchUiMessages {
     diagnosticsSummary: string
     noDiagnostics: string
     lineNumber: string
+    tabIndentHint: string
+    tabEscapeActive: string
     diffBefore: string
     diffAfter: string
     diffUnified: string
@@ -323,6 +327,9 @@ export interface WorkbenchUiMessages {
     invalidInteger: string
     minValue: string
     maxValue: string
+    minLength: string
+    maxLength: string
+    invalidEnum: string
     addItem: string
     removeItem: string
   }

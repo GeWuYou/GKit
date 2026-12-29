@@ -6,6 +6,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { Upload } from 'lucide-react'
@@ -168,6 +169,19 @@ export function AppDropzone({
     inputRef.current?.click()
   }
 
+  const handleContainerClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (disabled) return
+    if (children && event.target instanceof Element) {
+      const interactive = event.target.closest(
+        'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"]',
+      )
+      if (interactive && interactive !== event.currentTarget && event.currentTarget.contains(interactive)) {
+        return
+      }
+    }
+    openPicker()
+  }
+
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files ? Array.from(event.target.files) : []
     processIncoming(files)
@@ -176,6 +190,7 @@ export function AppDropzone({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return
+    if (children && event.target !== event.currentTarget) return
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       openPicker()
@@ -228,13 +243,13 @@ export function AppDropzone({
       />
 
       <div
-        role="button"
+        role={children ? 'region' : 'button'}
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled || undefined}
         aria-label={children ? (typeof resolvedLabel === 'string' ? resolvedLabel : t.browse) : undefined}
         data-slot="dropzone"
         data-dragging={dragging ? 'true' : undefined}
-        onClick={openPicker}
+        onClick={handleContainerClick}
         onKeyDown={handleKeyDown}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

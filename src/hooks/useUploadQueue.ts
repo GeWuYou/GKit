@@ -134,6 +134,10 @@ export function useUploadQueue<TResult = unknown>({
         .catch((error: unknown) => {
           controllersRef.current.delete(itemId)
           if (!mountedRef.current) return
+          if (controller.signal.aborted) {
+            pump()
+            return
+          }
           const stillPresent = itemsRef.current.some((entry) => entry.id === itemId)
           if (!stillPresent) {
             pump()

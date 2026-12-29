@@ -1,4 +1,4 @@
-import { useRef, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
+import { useId, useRef, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
@@ -10,11 +10,14 @@ export {
   ConfirmDialog,
   ConfirmDialogProvider,
   useConfirm,
+  useConfirmWithReason,
   type ConfirmDialogProps,
   type ConfirmDialogProviderProps,
   type ConfirmFn,
   type ConfirmOptions,
   type ConfirmReasonField,
+  type ConfirmResult,
+  type ConfirmWithReasonFn,
 } from './ConfirmDialog.js'
 
 export const Dialog = DialogPrimitive.Root
@@ -91,6 +94,7 @@ export function DialogContent({
   ...props
 }: DialogContentProps) {
   const { messages } = useWorkbenchUi()
+  const boundaryId = useId()
   const resolvedCloseLabel = closeLabel ?? messages.common.close
   const resolvedShowClose = showClose ?? dismissible
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -158,7 +162,7 @@ export function DialogContent({
         )}
         {...props}
       >
-        <DialogShortcutBoundary id={`dialog-${motion}`} />
+        <DialogShortcutBoundary id={`dialog-${motion}-${boundaryId}`} />
         {showSheetHandle && (isBottomSheet || (mobileSheet && !isSideDrawer)) && (
           <div
             aria-hidden="true"

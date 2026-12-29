@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { DEFAULT_EN_MESSAGES, type WorkbenchUiMessages } from '../../provider/messages.js'
@@ -67,6 +67,14 @@ function validateFieldValue(
     return
   }
 
+  if (schema.enum && schema.enum.length > 0 && !isEmpty) {
+    const matchesEnum = schema.enum.some((opt) => opt === value || String(opt) === String(value))
+    if (!matchesEnum) {
+      errors[path] = messages.invalidEnum
+      return
+    }
+  }
+
   if (schema.type === 'number' || schema.type === 'integer') {
     if (isEmpty) return
     const num = typeof value === 'number' ? value : Number(value)
@@ -84,6 +92,20 @@ function validateFieldValue(
     }
     if (schema.maximum !== undefined && num > schema.maximum) {
       errors[path] = formatUiMessage(messages.maxValue, { max: schema.maximum })
+      return
+    }
+    return
+  }
+
+  if (schema.type === 'string' || (!schema.type && typeof value === 'string')) {
+    if (isEmpty) return
+    const str = String(value)
+    if (schema.minLength !== undefined && str.length < schema.minLength) {
+      errors[path] = formatUiMessage(messages.minLength, { min: schema.minLength })
+      return
+    }
+    if (schema.maxLength !== undefined && str.length > schema.maxLength) {
+      errors[path] = formatUiMessage(messages.maxLength, { max: schema.maxLength })
       return
     }
     return
@@ -127,6 +149,7 @@ export function validateSchemaValue(
 
 function StringArrayField({
   id,
+  label,
   items,
   readOnly,
   placeholder,
@@ -137,6 +160,7 @@ function StringArrayField({
   removeLabel,
 }: {
   id: string
+  label: string
   items: readonly string[]
   readOnly: boolean
   placeholder?: string
@@ -155,7 +179,7 @@ function StringArrayField({
             readOnly={readOnly}
             disabled={readOnly}
             placeholder={placeholder}
-            aria-label={`${id} ${idx + 1}`}
+            aria-label={`${label} ${idx + 1}`}
             aria-invalid={ariaInvalid}
             aria-describedby={ariaDescribedBy}
             onChange={(event) => {
@@ -208,10 +232,13 @@ export function AppSchemaForm({
   const errors = useMemo(() => validateSchemaValue(schema, value, t), [schema, value, t])
   const errorSignature = useMemo(() => JSON.stringify(errors), [errors])
   const isValid = Object.keys(errors).length === 0
+  const onValidChangeRef = useRef(onValidChange)
+  onValidChangeRef.current = onValidChange
+  const errorsRef = useRef(errors)
+  errorsRef.current = errors
 
   useEffect(() => {
-    onValidChange?.(isValid, errors)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onValidChangeRef.current?.(isValid, errorsRef.current)
   }, [isValid, errorSignature])
 
   const renderProperties = (
@@ -311,6 +338,7 @@ export function AppSchemaForm({
                 {(ariaProps) => (
                   <StringArrayField
                     id={ariaProps.id}
+                    label={label}
                     items={arr}
                     readOnly={isFieldReadOnly}
                     placeholder={propSchema.items?.placeholder ?? propSchema.placeholder}

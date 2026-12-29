@@ -13,7 +13,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { useShortcutBoundary } from '../../platform/shortcuts/react.js'
-import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
+import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppCheckbox } from './AppCheckbox.js'
 import { AppScrollArea } from './AppScrollArea.js'
 import { Button } from './Button.js'
@@ -76,20 +76,24 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { messages } = useWorkbenchUi()
   const canDismiss = dismissible && !loading
+  const boundaryId = useId()
   const reasonInputId = useId()
+  const reasonHintId = useId()
   const acknowledgeId = useId()
 
   const [reason, setReason] = useState('')
+  const [reasonTouched, setReasonTouched] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
 
   useEffect(() => {
     if (!open) {
       setReason('')
+      setReasonTouched(false)
       setAcknowledged(false)
     }
   }, [open])
 
-  useShortcutBoundary({ id: 'confirm-dialog', active: open, blocking: true })
+  useShortcutBoundary({ id: `confirm-dialog-${boundaryId}`, active: open, blocking: true })
 
   const handleOpenChange = (next: boolean) => {
     if (!next && !canDismiss) return
@@ -100,6 +104,12 @@ export function ConfirmDialog({
   const trimmedReason = reason.trim()
   const requiredMinLength = reasonField ? Math.max(reasonField.required ? 1 : 0, reasonField.minLength ?? 0) : 0
   const reasonValid = !reasonField || requiredMinLength === 0 || trimmedReason.length >= requiredMinLength
+  const reasonValidationHint =
+    reasonField && !reasonValid
+      ? requiredMinLength > 1
+        ? formatUiMessage(messages.schemaForm.minLength, { min: requiredMinLength })
+        : messages.schemaForm.requiredField
+      : null
   const ackValid = !acknowledgeLabel || acknowledged
   const confirmDisabled = loading || !reasonValid || !ackValid
 
@@ -146,11 +156,30 @@ export function ConfirmDialog({
                   <Textarea
                     id={reasonInputId}
                     value={reason}
-                    onChange={(event) => setReason(event.target.value)}
+                    onChange={(event) => {
+                      setReason(event.target.value)
+                      if (!reasonTouched) setReasonTouched(true)
+                    }}
+                    onBlur={() => setReasonTouched(true)}
                     placeholder={reasonField.placeholder}
                     disabled={loading}
+                    aria-invalid={reasonTouched && !reasonValid ? true : undefined}
+                    aria-describedby={reasonValidationHint ? reasonHintId : undefined}
                     rows={3}
                   />
+                  {reasonValidationHint && (
+                    <p
+                      id={reasonHintId}
+                      data-testid="confirm-reason-hint"
+                      role={reasonTouched ? 'alert' : undefined}
+                      className={cn(
+                        'm-0 text-xs',
+                        reasonTouched ? 'text-[var(--app-danger)]' : 'text-[var(--app-fg-muted)]',
+                      )}
+                    >
+                      {reasonValidationHint}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -187,6 +216,7 @@ export function ConfirmDialog({
             <Button
               type="button"
               variant={danger ? 'dangerSolid' : 'default'}
+              loading={loading}
               disabled={confirmDisabled}
               onClick={() => onConfirm(reasonField ? trimmedReason : undefined)}
             >
@@ -210,35 +240,50 @@ export interface ConfirmOptions {
   reasonField?: ConfirmReasonField
   acknowledgeLabel?: string
   children?: ReactNode
-  /** Optional callback receiving the entered reason (if `reasonField` was provided) upon confirmation. */
-  onConfirm?: (reason?: string) => void
+  /** Optional callback receiving the entered reason (if `reasonField` was provided) upon confirmation. May return a Promise to display loading state while settling. */
+  onConfirm?: (reason?: string) => void | Promise<void>
 }
+
+export interface ConfirmResult {
+  confirmed: boolean
+  reason: string
+}
+
+export type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>
+export type ConfirmWithReasonFn = (options: ConfirmOptions) => Promise<ConfirmResult>
 
 interface QueuedConfirm {
   id: number
   options: ConfirmOptions
-  resolve: (confirmed: boolean) => void
+  resolve: (result: ConfirmResult) => void
 }
 
-export type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>
+interface ConfirmDialogContextValue {
+  confirm: ConfirmFn
+  confirmWithReason: ConfirmWithReasonFn
+}
 
-const ConfirmDialogContext = createContext<ConfirmFn | null>(null)
+const ConfirmDialogContext = createContext<ConfirmDialogContextValue | null>(null)
 
 export interface ConfirmDialogProviderProps {
   children: ReactNode
 }
 
 /**
- * FIFO imperative confirmation host. Mount once near the app root and invoke `useConfirm()`.
- * Settles promises outside React state updaters (StrictMode-safe) and resolves pending prompts as `false` on unmount.
+ * FIFO imperative confirmation host. Mount once near the app root and invoke `useConfirm()`
+ * or `useConfirmWithReason()`. Supports async `onConfirm` loading states, settles promises
+ * outside React state updaters (StrictMode-safe), and resolves pending prompts as cancelled on unmount.
  */
 export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) {
   const [queue, setQueue] = useState<QueuedConfirm[]>([])
+  const [submittingId, setSubmittingId] = useState<number | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const queueRef = useRef<QueuedConfirm[]>([])
   const idCounterRef = useRef(0)
+  const mountedRef = useRef(true)
 
-  const confirm = useCallback<ConfirmFn>((options) => {
-    return new Promise<boolean>((resolve) => {
+  const enqueue = useCallback((options: ConfirmOptions): Promise<ConfirmResult> => {
+    return new Promise<ConfirmResult>((resolve) => {
       idCounterRef.current += 1
       const entry: QueuedConfirm = { id: idCounterRef.current, options, resolve }
       queueRef.current = [...queueRef.current, entry]
@@ -246,30 +291,78 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
     })
   }, [])
 
-  const settleEntry = useCallback((id: number, accepted: boolean, reason?: string) => {
+  const confirm = useCallback<ConfirmFn>((options) => enqueue(options).then((result) => result.confirmed), [enqueue])
+
+  const confirmWithReason = useCallback<ConfirmWithReasonFn>((options) => enqueue(options), [enqueue])
+
+  const removeAndResolve = useCallback((id: number, result: ConfirmResult) => {
     const idx = queueRef.current.findIndex((item) => item.id === id)
     if (idx === -1) return
     const [entry] = queueRef.current.splice(idx, 1)
     queueRef.current = [...queueRef.current]
-    setQueue(queueRef.current)
-    if (accepted) {
-      entry!.options.onConfirm?.(reason)
+    if (mountedRef.current) {
+      setSubmittingId((prev) => (prev === id ? null : prev))
+      setSubmitError(null)
+      setQueue(queueRef.current)
     }
-    entry!.resolve(accepted)
+    entry!.resolve(result)
   }, [])
 
+  const handleConfirmEntry = useCallback(
+    (id: number, reason?: string) => {
+      const entry = queueRef.current.find((item) => item.id === id)
+      if (!entry) return
+      const resolvedReason = reason ?? ''
+      setSubmitError(null)
+
+      if (!entry.options.onConfirm) {
+        removeAndResolve(id, { confirmed: true, reason: resolvedReason })
+        return
+      }
+
+      try {
+        const maybePromise = entry.options.onConfirm(reason)
+        if (maybePromise && typeof (maybePromise as Promise<void>).then === 'function') {
+          setSubmittingId(id)
+          void (maybePromise as Promise<void>).then(
+            () => {
+              removeAndResolve(id, { confirmed: true, reason: resolvedReason })
+            },
+            (err: unknown) => {
+              if (!mountedRef.current) return
+              setSubmittingId((prev) => (prev === id ? null : prev))
+              setSubmitError(err instanceof Error && err.message ? err.message : String(err))
+            },
+          )
+          return
+        }
+        removeAndResolve(id, { confirmed: true, reason: resolvedReason })
+      } catch (err) {
+        if (mountedRef.current) {
+          setSubmitError(err instanceof Error && err.message ? err.message : String(err))
+        }
+      }
+    },
+    [removeAndResolve],
+  )
+
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       const pending = queueRef.current
       queueRef.current = []
       for (const item of pending) {
-        item.resolve(false)
+        item.resolve({ confirmed: false, reason: '' })
       }
     }
   }, [])
 
   const current = queue[0] ?? null
-  const contextValue = useMemo(() => confirm, [confirm])
+  const contextValue = useMemo<ConfirmDialogContextValue>(
+    () => ({ confirm, confirmWithReason }),
+    [confirm, confirmWithReason],
+  )
 
   return (
     <ConfirmDialogContext.Provider value={contextValue}>
@@ -278,8 +371,9 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
         <ConfirmDialog
           key={current.id}
           open
+          loading={submittingId === current.id}
           onOpenChange={(next) => {
-            if (!next) settleEntry(current.id, false)
+            if (!next) removeAndResolve(current.id, { confirmed: false, reason: '' })
           }}
           title={current.options.title}
           description={current.options.description}
@@ -290,9 +384,17 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
           showClose={current.options.showClose}
           reasonField={current.options.reasonField}
           acknowledgeLabel={current.options.acknowledgeLabel}
-          onConfirm={(reason) => settleEntry(current.id, true, reason)}
+          onConfirm={(reason) => handleConfirmEntry(current.id, reason)}
         >
           {current.options.children}
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-[var(--app-danger-border)] bg-[var(--app-danger-soft)] px-3 py-2 text-xs text-[var(--app-danger)]"
+            >
+              {submitError}
+            </div>
+          )}
         </ConfirmDialog>
       )}
     </ConfirmDialogContext.Provider>
@@ -300,9 +402,17 @@ export function ConfirmDialogProvider({ children }: ConfirmDialogProviderProps) 
 }
 
 export function useConfirm(): ConfirmFn {
-  const fn = useContext(ConfirmDialogContext)
-  if (!fn) {
+  const ctx = useContext(ConfirmDialogContext)
+  if (!ctx) {
     throw new Error('useConfirm must be used within a <ConfirmDialogProvider>')
   }
-  return fn
+  return ctx.confirm
+}
+
+export function useConfirmWithReason(): ConfirmWithReasonFn {
+  const ctx = useContext(ConfirmDialogContext)
+  if (!ctx) {
+    throw new Error('useConfirmWithReason must be used within a <ConfirmDialogProvider>')
+  }
+  return ctx.confirmWithReason
 }

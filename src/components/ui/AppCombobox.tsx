@@ -27,6 +27,8 @@ export interface AppComboboxProps {
   searchDebounceMs?: number
   loading?: boolean
   clearable?: boolean
+  /** Allow creating/committing arbitrary typed values not present in `options`. Defaults to `false`. */
+  allowCustomValue?: boolean
   disabled?: boolean
   placeholder?: string
   emptyText?: string
@@ -57,6 +59,7 @@ export function AppCombobox({
   searchDebounceMs = 200,
   loading = false,
   clearable = true,
+  allowCustomValue = false,
   disabled = false,
   placeholder,
   emptyText,
@@ -87,10 +90,15 @@ export function AppCombobox({
   )
 
   const filteredOptions = useMemo(() => {
-    if (onSearch) return effectiveOptions
     const normalized = query.trim().toLowerCase()
-    return effectiveOptions.filter((opt) => matchesQuery(opt, normalized))
-  }, [effectiveOptions, onSearch, query])
+    const base = onSearch ? effectiveOptions : effectiveOptions.filter((opt) => matchesQuery(opt, normalized))
+    if (!allowCustomValue) return base
+    const trimmed = query.trim()
+    if (!trimmed) return base
+    const hasExact = base.some((opt) => opt.value === trimmed || opt.label.toLowerCase() === normalized)
+    if (hasExact) return base
+    return [...base, { value: trimmed, label: `${messages.tagInput.add} "${trimmed}"` }]
+  }, [allowCustomValue, effectiveOptions, messages.tagInput.add, onSearch, query])
 
   const enabledIndices = useMemo(
     () => filteredOptions.map((opt, idx) => (opt.disabled ? -1 : idx)).filter((idx) => idx >= 0),
@@ -222,6 +230,10 @@ export function AppCombobox({
       if (active && !active.disabled) {
         event.preventDefault()
         selectOption(active)
+      } else if (allowCustomValue && query.trim().length > 0) {
+        event.preventDefault()
+        onValueChange(query.trim())
+        closePopover()
       }
     } else if (event.key === 'Escape' && open) {
       event.preventDefault()
@@ -338,7 +350,7 @@ export function AppCombobox({
           }}
           className="z-[var(--app-z-popover)] w-[var(--radix-popover-trigger-width)] min-w-[14rem] max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-1 text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion"
         >
-          <AppScrollArea className="max-h-60">
+          <AppScrollArea viewportClassName="max-h-60">
             <div
               id={listboxId}
               role="listbox"

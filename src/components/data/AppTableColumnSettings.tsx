@@ -6,6 +6,7 @@ import { AppCheckbox } from '../ui/AppCheckbox.js'
 import { AppScrollArea } from '../ui/AppScrollArea.js'
 import { Button } from '../ui/Button.js'
 import { Popover, PopoverContent, PopoverTrigger, Tooltip } from '../ui/Controls.js'
+import { useAppListPanelMode } from './listPanelModeContext.js'
 import type { TableColumnSettingsController } from './useTableColumnSettings.js'
 
 export interface AppTableColumnSettingsProps<T> {
@@ -25,10 +26,17 @@ export function AppTableColumnSettings<T>({
   const { messages } = useWorkbenchUi()
   const t = messages.dataTable
   const [open, setOpen] = useState(false)
+  const panelMode = useAppListPanelMode()
 
   if (controller.settingsItems.every((item) => item.pinned)) {
     return null
   }
+
+  if (panelMode === 'cards') {
+    return null
+  }
+
+  const useStandaloneHideBelow = panelMode === null
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -42,8 +50,8 @@ export function AppTableColumnSettings<T>({
             className={cn(
               'relative shrink-0',
               showLabel ? 'h-9' : 'h-9 w-9',
-              hideBelow === 'lg' && 'hidden lg:inline-flex',
-              hideBelow === 'md' && 'hidden md:inline-flex',
+              useStandaloneHideBelow && hideBelow === 'lg' && 'hidden lg:inline-flex',
+              useStandaloneHideBelow && hideBelow === 'md' && 'hidden md:inline-flex',
             )}
           >
             <Columns3 className="h-4 w-4" aria-hidden="true" />

@@ -59,12 +59,33 @@ export interface AppSplitWorkbenchShellProps {
   enableZenMode?: boolean
   /** Responsive desktop breakpoint media query. Defaults to `'(min-width: 1024px)'`. */
   desktopMediaQuery?: string
-  /** Optional `localStorage` prefix for persisting split widths. */
+  /** Optional `localStorage` prefix for persisting split widths and uncontrolled open/collapsed states. */
   storageKey?: string
   className?: string
   stageClassName?: string
   leftRailClassName?: string
   rightInspectorClassName?: string
+}
+
+function readStoredBoolean(key: string | undefined, fallback: boolean): boolean {
+  if (!key || typeof window === 'undefined') return fallback
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+    return fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStoredBoolean(key: string | undefined, value: boolean): void {
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, value ? 'true' : 'false')
+  } catch {
+    // Ignore storage quota or private-mode failures.
+  }
 }
 
 /**
@@ -111,8 +132,15 @@ export function AppSplitWorkbenchShell({
   const { messages } = useWorkbenchUi()
   const isDesktop = useMediaQuery(desktopMediaQuery, true)
 
-  const [uncontrolledLeftOpen, setUncontrolledLeftOpen] = useState(defaultLeftOpen)
-  const [uncontrolledRightOpen, setUncontrolledRightOpen] = useState(defaultRightOpen)
+  const leftOpenKey = storageKey ? `${storageKey}:leftOpen` : undefined
+  const rightOpenKey = storageKey ? `${storageKey}:rightOpen` : undefined
+
+  const [uncontrolledLeftOpen, setUncontrolledLeftOpen] = useState(() =>
+    readStoredBoolean(leftOpenKey, defaultLeftOpen),
+  )
+  const [uncontrolledRightOpen, setUncontrolledRightOpen] = useState(() =>
+    readStoredBoolean(rightOpenKey, defaultRightOpen),
+  )
   const [narrowLeftOpen, setNarrowLeftOpen] = useState(false)
   const [narrowRightOpen, setNarrowRightOpen] = useState(false)
   const [uncontrolledZenMode, setUncontrolledZenMode] = useState(defaultZenMode)
@@ -141,20 +169,32 @@ export function AppSplitWorkbenchShell({
   const toggleLeft = useCallback(() => {
     const next = !isLeftOpen
     if (controlledLeftOpen === undefined) {
-      if (isDesktop) setUncontrolledLeftOpen(next)
-      else setNarrowLeftOpen(next)
+      if (isDesktop) {
+        setUncontrolledLeftOpen(next)
+        writeStoredBoolean(leftOpenKey, next)
+      } else {
+        setNarrowLeftOpen(next)
+      }
+    } else if (isDesktop) {
+      writeStoredBoolean(leftOpenKey, next)
     }
     onLeftOpenChange?.(next)
-  }, [controlledLeftOpen, isDesktop, isLeftOpen, onLeftOpenChange])
+  }, [controlledLeftOpen, isDesktop, isLeftOpen, leftOpenKey, onLeftOpenChange])
 
   const toggleRight = useCallback(() => {
     const next = !isRightOpen
     if (controlledRightOpen === undefined) {
-      if (isDesktop) setUncontrolledRightOpen(next)
-      else setNarrowRightOpen(next)
+      if (isDesktop) {
+        setUncontrolledRightOpen(next)
+        writeStoredBoolean(rightOpenKey, next)
+      } else {
+        setNarrowRightOpen(next)
+      }
+    } else if (isDesktop) {
+      writeStoredBoolean(rightOpenKey, next)
     }
     onRightOpenChange?.(next)
-  }, [controlledRightOpen, isDesktop, isRightOpen, onRightOpenChange])
+  }, [controlledRightOpen, isDesktop, isRightOpen, onRightOpenChange, rightOpenKey])
 
   useEscapeCommand({
     id: 'split-workbench.exit-zen',

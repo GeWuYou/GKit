@@ -34,6 +34,12 @@ export {
 } from './AppRefreshActions.js'
 export { AppListPanel, type AppListPanelProps } from './AppListPanel.js'
 export {
+  AppListPanelModeContext,
+  useAppListPanelMode,
+  type AppListPanelModeContextValue,
+  type ListPanelDisplayMode,
+} from './listPanelModeContext.js'
+export {
   AppListFilterToolbar,
   type AppListFilterToolbarProps,
   type MobileFilterSheetConfig,

@@ -9,7 +9,7 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[var(--app-border)]',
+        'flex flex-wrap items-center justify-between gap-[var(--app-density-gap)] p-[var(--app-density-pad)] border-b border-[var(--app-border)]',
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export function CardDescription({ className, ...props }: React.HTMLAttributes<HT
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('p-5', className)} {...props} />
+  return <div className={cn('p-[var(--app-density-pad)]', className)} {...props} />
 }
 
 export interface DomainCardProps {
@@ -54,7 +54,7 @@ export function DomainCard({
 }: DomainCardProps) {
   return (
     <Card className={cn('@container/card overflow-hidden', className)}>
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2.5 sm:gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-4">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-[var(--app-density-gap)] p-[var(--app-density-pad)] pb-[calc(var(--app-density-pad)*0.75)]">
         <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
           {Icon && (
             <span
@@ -73,7 +73,7 @@ export function DomainCard({
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full sm:shrink-0">{actions}</div>}
       </div>
-      <div className={cn('px-4 pb-4 sm:px-5 sm:pb-5', contentClassName)}>{children}</div>
+      <div className={cn('px-[var(--app-density-pad)] pb-[var(--app-density-pad)]', contentClassName)}>{children}</div>
     </Card>
   )
 }

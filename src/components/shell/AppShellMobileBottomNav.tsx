@@ -71,6 +71,7 @@ export function AppShellMobileBottomNav({
                 {renderLink({
                   to: item.to,
                   active,
+                  collapsed: false,
                   className: linkClass,
                   ariaCurrent: active ? 'page' : undefined,
                   onClick: () => onNavigate?.(item.to, item),

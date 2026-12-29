@@ -25,6 +25,7 @@ export {
   type ShellLinkRenderProps,
   type ShellNavGroup,
   type ShellNavItem,
+  type ShellSidebarSlot,
 } from './AppShellSidebar.js'
 export { AppShellHeader, type AppShellHeaderProps } from './AppShellHeader.js'
 export { AppShellMobileBottomNav, type AppShellMobileBottomNavProps } from './AppShellMobileBottomNav.js'

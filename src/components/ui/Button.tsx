@@ -1,4 +1,12 @@
-import type * as React from 'react'
+import {
+  cloneElement,
+  isValidElement,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type MouseEventHandler,
+  type ReactElement,
+  type Ref,
+} from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
@@ -27,6 +35,9 @@ export const buttonVariants = cva(
         icon: 'h-9 w-9',
         iconSm: 'h-8 w-8',
       },
+      block: {
+        true: 'w-full',
+      },
     },
     defaultVariants: {
       variant: 'default',
@@ -35,38 +46,55 @@ export const buttonVariants = cva(
   },
 )
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
   loading?: boolean
-  ref?: React.Ref<HTMLButtonElement>
+  /** Explicitly opt in to full-width block button layout (recognized by `button-layout` governance check). */
+  block?: boolean
+  ref?: Ref<HTMLButtonElement>
 }
 
 export function Button({
   className,
   variant,
   size,
+  block,
   asChild = false,
   loading = false,
   disabled,
   type,
+  onClick,
   children,
   ref,
   ...props
 }: ButtonProps) {
   const Comp = asChild ? Slot : 'button'
   const isDisabled = Boolean(disabled || loading)
+  const blockClick: MouseEventHandler<HTMLElement> = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const slotChild =
+    asChild && isDisabled && isValidElement(children)
+      ? cloneElement(children as ReactElement<{ onClick?: MouseEventHandler<HTMLElement> }>, { onClick: blockClick })
+      : children
   return (
     <Comp
       ref={ref}
       type={asChild ? type : (type ?? 'button')}
       disabled={asChild ? disabled : isDisabled}
+      aria-disabled={asChild && isDisabled ? true : undefined}
       aria-busy={loading || undefined}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-loading={loading ? 'true' : undefined}
+      onClick={asChild && isDisabled ? undefined : onClick}
+      className={cn(
+        buttonVariants({ variant, size, block, className }),
+        asChild && isDisabled && 'pointer-events-none opacity-50',
+      )}
       {...props}
     >
       {asChild ? (
-        children
+        slotChild
       ) : (
         <>
           {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}

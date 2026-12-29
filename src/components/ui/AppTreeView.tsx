@@ -53,6 +53,8 @@ interface FlattenedTreeItem {
   parentId: string | null
   hasChildren: boolean
   expanded: boolean
+  posInSet: number
+  setSize: number
 }
 
 function collectBranchIds(nodes: readonly AppTreeNode[], out: Set<string> = new Set()): Set<string> {
@@ -94,10 +96,12 @@ function flattenVisibleTree(
   parentId: string | null = null,
   out: FlattenedTreeItem[] = [],
 ): FlattenedTreeItem[] {
-  for (const node of nodes) {
+  const setSize = nodes.length
+  for (let i = 0; i < setSize; i += 1) {
+    const node = nodes[i]!
     const hasChildren = Boolean(node.children && node.children.length > 0)
     const expanded = hasChildren && expandedSet.has(node.id)
-    out.push({ node, depth, parentId, hasChildren, expanded })
+    out.push({ node, depth, parentId, hasChildren, expanded, posInSet: i + 1, setSize })
     if (expanded && node.children) {
       flattenVisibleTree(node.children, expandedSet, depth + 1, node.id, out)
     }
@@ -339,6 +343,8 @@ export function AppTreeView({
                 }}
                 role="treeitem"
                 aria-level={item.depth}
+                aria-setsize={item.setSize}
+                aria-posinset={item.posInSet}
                 aria-selected={isSelected}
                 aria-expanded={item.hasChildren ? item.expanded : undefined}
                 aria-disabled={item.node.disabled || undefined}

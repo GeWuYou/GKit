@@ -31,7 +31,11 @@ export interface UiGovernanceOptions extends ScopedCheckOptions {
   moduleDirs?: readonly string[]
   /** Rule IDs to disable for this repository. */
   disabledRules?: readonly GovernanceRuleId[]
-  /** Whether to check `src/locales/{zh-CN,en}.ts` parity. Defaults to auto (runs if locale files exist). */
+  /**
+   * Whether to check `src/locales/{zh-CN,en}.ts` parity inside `uiGovernance`.
+   * Defaults to `false` so `i18n.ts` is the single authority (no duplicate violations in `--preset pre-build`).
+   * Pass `true` explicitly for legacy standalone `ui`-only runs.
+   */
   checkI18n?: boolean
   /** Whether to require `document.documentElement.lang` sync in `uiStorePath`. Defaults to auto (runs if file exists). */
   checkDocumentLangSync?: boolean
@@ -378,13 +382,13 @@ export async function runUiGovernance(
   const zhPath = path.join(srcDir, 'locales', 'zh-CN.ts')
   const enPath = path.join(srcDir, 'locales', 'en.ts')
   const hasBothLocales = fs.existsSync(zhPath) && fs.existsSync(enPath)
-  const shouldCheckI18n = !disabled.has('i18n-key-parity') && (options.checkI18n ?? hasBothLocales)
+  const shouldCheckI18n = !disabled.has('i18n-key-parity') && (options.checkI18n ?? false)
   if (shouldCheckI18n) {
     if (hasBothLocales) {
       const zhSf = createTsSourceFile('src/locales/zh-CN.ts', fs.readFileSync(zhPath, 'utf8'))
       const enSf = createTsSourceFile('src/locales/en.ts', fs.readFileSync(enPath, 'utf8'))
-      const zhObj = extractStaticObjectLiteral(zhSf, 'zhCN')
-      const enObj = extractStaticObjectLiteral(enSf, 'en')
+      const zhObj = extractStaticObjectLiteral(zhSf, 'zhCN', { filePath: zhPath })
+      const enObj = extractStaticObjectLiteral(enSf, 'en', { filePath: enPath })
       if (!zhObj || !enObj) {
         violations.push({
           rule: 'i18n-key-parity',

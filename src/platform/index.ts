@@ -52,7 +52,9 @@ export {
   attemptChunkReload,
   installChunkErrorRecovery,
   isChunkLoadError,
+  isChunkReloadInFlight,
   lazyWithChunkRecovery,
+  resetChunkRecoveryState,
   type ChunkRecoveryOptions,
   type LazyChunkComponent,
 } from './chunkRecovery.js'
