@@ -208,3 +208,14 @@
     opacity: 0.45;
   }
 }
+
+@keyframes app-overflow-marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(var(--app-marquee-distance, 0px));
+  }
+}

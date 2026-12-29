@@ -18,6 +18,16 @@ export interface WorkbenchUiMessages {
     refresh: string
     moreActions: string
     clearSelection: string
+    back: string
+    clear: string
+    apply: string
+    done: string
+    search: string
+    noResults: string
+    expand: string
+    collapse: string
+    save: string
+    discard: string
   }
   identifier: {
     view: string
@@ -73,6 +83,16 @@ export interface WorkbenchUiMessages {
     filtersApply: string
     sortAscending: string
     sortDescending: string
+  }
+  filters: {
+    label: string
+    activeCount: string
+    searchFields: string
+    searchOptions: string
+    clearAll: string
+    resetField: string
+    noMatchingFields: string
+    editFilter: string
   }
   workspaceTabs: {
     ariaLabel: string
@@ -131,6 +151,19 @@ export interface WorkbenchUiMessages {
     title: string
     description: string
     empty: string
+    enabled: string
+    searchPlaceholder: string
+    allGroups: string
+    record: string
+    recording: string
+    recordingHint: string
+    unbind: string
+    restore: string
+    restoreAll: string
+    invalidKey: string
+    conflictWarning: string
+    unassigned: string
+    removeKey: string
   }
   shell: {
     navigation: string
@@ -143,6 +176,84 @@ export interface WorkbenchUiMessages {
     dismiss: string
     regionLabel: string
   }
+  releaseUpdate: {
+    title: string
+    description: string
+    currentVersion: string
+    latestVersion: string
+    commit: string
+    channel: string
+    stable: string
+    beta: string
+    checkNow: string
+    checking: string
+    statusAvailable: string
+    statusUpToDate: string
+    statusCached: string
+    statusCheckFailed: string
+    statusUnknown: string
+    manifestVerified: string
+    manifestUnverified: string
+    releaseNotes: string
+    viewRelease: string
+    showMoreLines: string
+    showLessLines: string
+    applyNow: string
+    applying: string
+    restarting: string
+    reconnecting: string
+    succeeded: string
+    failed: string
+    assetSha256: string
+    manualTitle: string
+    manualDesc: string
+  }
+  conflict: {
+    title: string
+    body: string
+    keepLocal: string
+    reloadSource: string
+  }
+  media: {
+    sideBySide: string
+    split: string
+    onionSkin: string
+    pixelDiff: string
+    flicker: string
+    before: string
+    after: string
+    noBaseline: string
+    diffUnavailable: string
+    backdropDark: string
+    backdropMid: string
+    backdropLight: string
+    backdropChecker: string
+    pixelMode: string
+    smoothMode: string
+    fit: string
+    actualSize: string
+    zoomIn: string
+    zoomOut: string
+    prevFrame: string
+    nextFrame: string
+    opacity: string
+  }
+  activityQueue: {
+    title: string
+    empty: string
+    cancel: string
+    retry: string
+    clearCompleted: string
+    logs: string
+  }
+  workbench: {
+    toggleLeftRail: string
+    toggleRightInspector: string
+    zenMode: string
+    exitZenMode: string
+    resizeHandle: string
+    resetSplit: string
+  }
 }
 
 export type WorkbenchUiMessagesOverride = {
@@ -153,6 +264,7 @@ export type WorkbenchUiMessagesOverride = {
   refresh?: Partial<WorkbenchUiMessages['refresh']>
   pagination?: Partial<WorkbenchUiMessages['pagination']>
   dataTable?: Partial<WorkbenchUiMessages['dataTable']>
+  filters?: Partial<WorkbenchUiMessages['filters']>
   workspaceTabs?: Partial<WorkbenchUiMessages['workspaceTabs']>
   appearance?: Omit<Partial<WorkbenchUiMessages['appearance']>, 'presets'> & {
     presets?: Partial<WorkbenchUiMessages['appearance']['presets']>
@@ -164,6 +276,11 @@ export type WorkbenchUiMessagesOverride = {
   shortcuts?: Partial<WorkbenchUiMessages['shortcuts']>
   shell?: Partial<WorkbenchUiMessages['shell']>
   toast?: Partial<WorkbenchUiMessages['toast']>
+  releaseUpdate?: Partial<WorkbenchUiMessages['releaseUpdate']>
+  conflict?: Partial<WorkbenchUiMessages['conflict']>
+  media?: Partial<WorkbenchUiMessages['media']>
+  activityQueue?: Partial<WorkbenchUiMessages['activityQueue']>
+  workbench?: Partial<WorkbenchUiMessages['workbench']>
 }
 
 export function mergeWorkbenchMessages(
@@ -179,6 +296,7 @@ export function mergeWorkbenchMessages(
     refresh: { ...base.refresh, ...override.refresh },
     pagination: { ...base.pagination, ...override.pagination },
     dataTable: { ...base.dataTable, ...override.dataTable },
+    filters: { ...base.filters, ...override.filters },
     workspaceTabs: { ...base.workspaceTabs, ...override.workspaceTabs },
     appearance: {
       ...base.appearance,
@@ -192,6 +310,11 @@ export function mergeWorkbenchMessages(
     shortcuts: { ...base.shortcuts, ...override.shortcuts },
     shell: { ...base.shell, ...override.shell },
     toast: { ...base.toast, ...override.toast },
+    releaseUpdate: { ...base.releaseUpdate, ...override.releaseUpdate },
+    conflict: { ...base.conflict, ...override.conflict },
+    media: { ...base.media, ...override.media },
+    activityQueue: { ...base.activityQueue, ...override.activityQueue },
+    workbench: { ...base.workbench, ...override.workbench },
   }
 }
 

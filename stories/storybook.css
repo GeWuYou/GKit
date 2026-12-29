@@ -2,6 +2,7 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
 @import '../src/styles/tokens.css';
 @import '../src/styles/styles.css';
+@import '../src/media/styles.css';
 @source '../src';
 @source '../stories';
 

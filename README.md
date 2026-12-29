@@ -1,6 +1,6 @@
 # @gewuyou/gkit-ui
 
-Shared, product-neutral React 19 workbench UI primitives, responsive data table kit, shell & tabs infrastructure, scoped keyboard shortcuts, realtime SSE & live-refresh runtimes, WCAG AA theme contrast utilities, design tokens, and unified frontend governance checks.
+Shared, product-neutral React 19 workbench UI primitives, adaptive filters, split panes, media comparison, ECharts wrapper, timezone-safe formatting, Playwright QA helpers, shell & tabs infrastructure, scoped keyboard shortcuts, realtime SSE & live-refresh runtimes, WCAG AA theme contrast utilities, design tokens, and unified frontend governance checks.
 
 ## Installation
 
@@ -11,7 +11,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 ```json
 {
   "dependencies": {
-    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.6.0/gewuyou-gkit-ui-0.6.0.tgz"
+    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.7.0/gewuyou-gkit-ui-0.7.0.tgz"
   }
 }
 ```
@@ -19,7 +19,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 Or install via Bun / npm:
 
 ```bash
-bun add https://github.com/GeWuYou/GKit/releases/download/v0.6.0/gewuyou-gkit-ui-0.6.0.tgz
+bun add https://github.com/GeWuYou/GKit/releases/download/v0.7.0/gewuyou-gkit-ui-0.7.0.tgz
 ```
 
 Every GitHub Release includes `gewuyou-gkit-ui-<version>.tgz`, `SHA256SUMS.txt`, and `release-manifest.json`.
@@ -32,7 +32,11 @@ Install React 19 and `lucide-react` in your application:
 bun add react react-dom lucide-react
 ```
 
-If you run AST-based or CSS-based governance checks (`gkit-check` / `@gewuyou/gkit-ui/checks`), ensure `typescript >= 5.5.0` and `css-tree >= 2.0.0` are installed in your workspace devDependencies.
+Optional peer dependencies (only needed when importing their corresponding subpath):
+
+- `@gewuyou/gkit-ui/checks` / `gkit-check`: `typescript >= 5.5.0`, `css-tree >= 2.0.0`
+- `@gewuyou/gkit-ui/charts`: `echarts >= 5.0.0`
+- `@gewuyou/gkit-ui/testing`: `@playwright/test >= 1.40.0`, `@axe-core/playwright >= 4.8.0`
 
 ## Tailwind CSS v4 Setup
 
@@ -45,6 +49,8 @@ In your application's `src/index.css`:
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
 @import '@gewuyou/gkit-ui/tokens.css';
 @import '@gewuyou/gkit-ui/styles.css';
+/* Optional: D65 calibrated media backdrop tokens for @gewuyou/gkit-ui/media */
+@import '@gewuyou/gkit-ui/media/styles.css';
 @source '../node_modules/@gewuyou/gkit-ui/dist';
 ```
 
@@ -61,9 +67,10 @@ Wrap your application root with `WorkbenchUiProvider` (mounts a single shared Ra
 
 ```tsx
 import {
+  AppAdaptiveFilterToolbar,
   AppDataTable,
+  AppSplitWorkbenchShell,
   AppToaster,
-  AppWorkbenchShell,
   ConfirmDialogProvider,
   ShortcutProvider,
   ToastProvider,
@@ -89,11 +96,16 @@ export function App() {
 
 | Entrypoint | Description |
 | :--- | :--- |
-| `@gewuyou/gkit-ui` | Full re-export of providers, UI primitives, data table kit, workbench shell & tabs, platform runtimes (press feedback, shortcuts, route scroll, unsaved changes), hooks, theme utilities, and realtime SSE/live-refresh |
-| `@gewuyou/gkit-ui/primitives` | UI primitives (`Button`, `Card`, `Dialog`, `AppDrawer`, `ConfirmDialog`, `ConfirmDialogProvider`, `ToastProvider`, `AppToaster`, `AppAvatar`, `AppearanceScope`, `AppSelect`, `AppCheckbox`, `AppCommandPalette`, `AppSegmentedControl`, `AppActionTooltip`, `WorkbenchTabStrip`, ...) |
-| `@gewuyou/gkit-ui/data` | `AppDataTable` (single conditional DOM mount), `useDataTableSelection` (cross-page row snapshot cache), `AppFloatingBatchBar`, `AppFloatingBatchDock`, `useLoadingRows`, `AppListPanel`, `AppListFilterToolbar`, `AppTableColumnSettings`, ... |
-| `@gewuyou/gkit-ui/hooks` | `useDeferredPending`, `usePageBounds`, `useCopyWithFeedback`, `useMediaQuery` (`useSyncExternalStore`), `useContainerDensity`, `useContainerDensityRef`, `useLoadingRows` |
-| `@gewuyou/gkit-ui/realtime` | Zero-dep Fetch SSE (`connectEventStream` / `createEventStream` with `Retry-After`, 64KiB frame cap, 45s watchdog, visibility pause/resume, generation cancellation, topic debounce) and edit-protected `<LiveRefreshProvider>` |
+| `@gewuyou/gkit-ui` | Full re-export of providers, UI primitives, data kit (adaptive filter v2, data table, gallery grid, history list), workbench shells (standard + resizable split/zen shell), platform utilities (press feedback, shortcuts + shortcut settings, route scroll, unsaved changes, browser locks/downloads, privacy-safe diagnostics & UUIDv7), hooks (`useDraftState`, `useVersionArrivalPoll`, ...), theme utilities, and realtime SSE/live-refresh |
+| `@gewuyou/gkit-ui/primitives` | UI primitives (`Button`, `Card`, `Dialog`, `AppDrawer`, `ConfirmDialog`, `ToastProvider`, `ResizableSplitPane`, `AppAdaptivePageHeader`, `AppReleaseUpdateDialog`, `AppReleaseNotes`, `AppActionMenu`, `AppContextMenu`, `useTouchLongPressContextMenu`, `AppCombobox`, `AppDateRangePicker`, `AppTimeInput`, `AppInlineEditInput`, `AppConflictBanner`, `AppOverflowText`, `AppResizableTextarea`, `AppInfiniteScroll`, `NumberScrubberInput`, `ViewModeToggle`, `ActivityQueueDrawer`, ...) |
+| `@gewuyou/gkit-ui/data` | `AppAdaptiveFilterToolbar`, `AppFilterOverflowEditor`, `computeAdaptiveFilterLayout`, `useAdaptiveFilterLayout`, `AppAppliedFilters` (editable chips), `AppDataTable`, `CardGalleryGrid`, `AppHistoryList`, `useDataTableSelection`, `AppFloatingBatchBar`, `AppFloatingBatchDock`, `AppListPanel`, `AppListFilterToolbar`, `AppTableColumnSettings`, ... |
+| `@gewuyou/gkit-ui/hooks` | `useDraftState`, `useVersionArrivalPoll`, `useDeferredPending`, `usePageBounds`, `useCopyWithFeedback`, `useMediaQuery`, `useContainerDensity`, `useContainerDensityRef`, `useLoadingRows` |
+| `@gewuyou/gkit-ui/media` | Optional media inspection subpath: `<MediaViewportCanvas>`, `<SplitCurtainCompare>`, `<AppCompareLightbox>`, `<AppBackdropSwitcher>` (D65 neutral presets + consumer presets) |
+| `@gewuyou/gkit-ui/media/styles.css` | Optional calibrated D65 neutral backdrop CSS tokens (`--gkit-media-backdrop-*`) and `.gkit-media-backdrop-*` utilities |
+| `@gewuyou/gkit-ui/format` | Timezone-parameterized `formatDateTime`, `formatDateOnly`, `formatTimeOnly`, `formatRelativeTime`, `formatDuration`, `formatElapsedSince`, `formatBytes`, `formatPercent`, `browserTimezone`, `isValidTimezone` |
+| `@gewuyou/gkit-ui/charts` | Optional ECharts (`>=5.0.0`) subpath: `<AppEChart>` (`echarts/core` + `SVGRenderer`, `replaceMerge: ['series']`, `aria: { enabled: true }`) and `useChartPalette` (generic semantic tokens + configurable custom token names) |
+| `@gewuyou/gkit-ui/testing` | Optional Playwright QA subpath: `expectNoSeriousAxeViolations`, `skeletonGeometryAudit`, `emptyStateGeometryFindings`, `overlayInsetAudit`, `RealApiFaults`, `BrowserEvidenceReporter` |
+| `@gewuyou/gkit-ui/realtime` | Zero-dep Fetch SSE (`connectEventStream` / `createEventStream`) and edit-protected `<LiveRefreshProvider>` |
 | `@gewuyou/gkit-ui/theme` | WCAG AA contrast utilities (`relativeLuminance`, `contrastRatio`, `readableColor`, `softPrimaryRamp`, `auditThemeContrast`) and `createAppearanceBootstrapScript` |
 | `@gewuyou/gkit-ui/vite` | `createWorkbenchManualChunks` vendor chunking preset for Vite/Rollup |
 | `@gewuyou/gkit-ui/checks` | Programmatic governance checks (6 upgraded core checks + 9 unified config-driven checks + parallel runner) |

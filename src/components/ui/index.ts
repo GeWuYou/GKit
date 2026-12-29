@@ -147,3 +147,62 @@ export { AppCodeBlock, type AppCodeBlockProps } from './AppCodeBlock.js'
 export { AppFormValidationFeedback, type AppFormValidationFeedbackProps } from './AppFormValidationFeedback.js'
 export { AppResponsivePage, type AppResponsivePageProps, type ResponsivePageMeasure } from './AppResponsivePage.js'
 export { AppTagInput, type AppTagInputProps } from './AppTagInput.js'
+export {
+  MENU_ACTION_ORDER,
+  MENU_GROUPS,
+  findMenuAction,
+  menuSections,
+  type MenuAction,
+  type MenuActionGroup,
+  type MenuActionSection,
+} from './menuActions.js'
+export {
+  useTouchLongPressContextMenu,
+  type ContextMenuTarget,
+  type ContextMenuTriggerProps,
+  type UseTouchLongPressContextMenuOptions,
+} from './useTouchLongPressContextMenu.js'
+export { AppActionMenu, type AppActionMenuProps } from './AppActionMenu.js'
+export { AppContextMenu, type AppContextMenuProps } from './AppContextMenu.js'
+export { AppOverflowText, type AppOverflowTextProps } from './AppOverflowText.js'
+export { AppResizableTextarea, type AppResizableTextareaProps } from './AppResizableTextarea.js'
+export { AppInfiniteScroll, type AppInfiniteScrollProps } from './AppInfiniteScroll.js'
+export {
+  ResizableSplitPane,
+  type ResizableSplitPaneProps,
+  type SplitPaneOrientation,
+  type SplitPaneUnit,
+  type SplitResizablePane,
+} from './ResizableSplitPane.js'
+export { AppAdaptivePageHeader, type AppAdaptivePageHeaderProps } from './AppAdaptivePageHeader.js'
+export {
+  AppReleaseNotes,
+  isSafeHttpsUrl,
+  parseReleaseNoteInlineTokens,
+  splitBareUrlTrailingPunctuation,
+  type AppReleaseNotesProps,
+  type ReleaseNoteInlineToken,
+} from './AppReleaseNotes.js'
+export {
+  AppReleaseUpdateDialog,
+  type AppReleaseUpdateDialogProps,
+  type ReleaseUpdateCheckStatus,
+} from './AppReleaseUpdateDialog.js'
+export { AppCombobox, type AppComboboxProps, type ComboboxOption } from './AppCombobox.js'
+export {
+  AppDateRangePicker,
+  type AppDateRangePickerProps,
+  type DateRangePreset,
+  type DateRangeValue,
+} from './AppDateRangePicker.js'
+export { AppTimeInput, type AppTimeInputProps } from './AppTimeInput.js'
+export { AppInlineEditInput, type AppInlineEditInputProps } from './AppInlineEditInput.js'
+export { AppConflictBanner, type AppConflictBannerProps } from './AppConflictBanner.js'
+export { NumberScrubberInput, type NumberScrubberInputProps } from './NumberScrubberInput.js'
+export { ViewModeToggle, type ViewMode, type ViewModeToggleProps } from './ViewModeToggle.js'
+export {
+  ActivityQueueDrawer,
+  type ActivityJobItem,
+  type ActivityJobStatus,
+  type ActivityQueueDrawerProps,
+} from './ActivityQueueDrawer.js'
