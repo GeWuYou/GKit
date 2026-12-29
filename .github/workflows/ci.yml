@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: License integrity check
+        run: bun run check:license
+
       - name: Typecheck
         run: bun run typecheck
 
