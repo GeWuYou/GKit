@@ -54,4 +54,5 @@ export {
   isChunkLoadError,
   lazyWithChunkRecovery,
   type ChunkRecoveryOptions,
+  type LazyChunkComponent,
 } from './chunkRecovery.js'

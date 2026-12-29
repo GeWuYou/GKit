@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import { lazy, type LazyExoticComponent } from 'react'
 
 export const DEFAULT_CHUNK_RELOAD_STORAGE_KEY = 'gkit:chunk-reload'
 export const DEFAULT_CHUNK_RELOAD_COOLDOWN_MS = 30_000
@@ -151,22 +151,24 @@ export function installChunkErrorRecovery(options: ChunkRecoveryOptions = {}): (
   }
 }
 
+export type LazyChunkComponent = Parameters<typeof lazy>[0] extends () => Promise<{ default: infer C }> ? C : never
+
 /**
  * Wraps `React.lazy` with stale-chunk recovery. On a chunk load error, triggers a single
  * cooldown-guarded reload (keeping the lazy promise pending while navigation restarts so no
  * transient error flash appears); if already inside the cooldown window or on non-chunk errors,
  * rethrows the error to the nearest `<AppErrorBoundary>`.
  */
-export function lazyWithChunkRecovery<P = Record<string, never>>(
-  factory: () => Promise<{ default: ComponentType<P> }>,
+export function lazyWithChunkRecovery<T extends LazyChunkComponent>(
+  factory: () => Promise<{ default: T }>,
   options?: ChunkRecoveryOptions,
-): LazyExoticComponent<ComponentType<P>> {
-  return lazy<ComponentType<P>>(async () => {
+): LazyExoticComponent<T> {
+  return lazy<T>(async () => {
     try {
       return await factory()
     } catch (error) {
       if (isChunkLoadError(error) && attemptChunkReload(options)) {
-        return new Promise<{ default: ComponentType<P> }>(() => {})
+        return new Promise<{ default: T }>(() => {})
       }
       throw error
     }
