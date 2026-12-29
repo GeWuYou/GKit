@@ -1,0 +1,41 @@
+/*
+ * @gewuyou/gkit-ui Media Subpath Styles (v0.7.0)
+ * Calibrated D65 achromatic neutral backdrops for color-critical media inspection.
+ */
+
+:root {
+  --gkit-media-backdrop-dark: #141414;
+  --gkit-media-backdrop-mid: #808080;
+  --gkit-media-backdrop-light: #e5e5e5;
+  --gkit-media-backdrop-checker-a: #2b2b2b;
+  --gkit-media-backdrop-checker-b: #3a3a3a;
+}
+
+@layer components {
+  .gkit-media-backdrop-dark {
+    background-color: var(--gkit-media-backdrop-dark);
+  }
+
+  .gkit-media-backdrop-mid {
+    background-color: var(--gkit-media-backdrop-mid);
+  }
+
+  .gkit-media-backdrop-light {
+    background-color: var(--gkit-media-backdrop-light);
+  }
+
+  .gkit-media-backdrop-checker {
+    background-color: var(--gkit-media-backdrop-checker-a);
+    background-image:
+      linear-gradient(45deg, var(--gkit-media-backdrop-checker-b) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--gkit-media-backdrop-checker-b) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--gkit-media-backdrop-checker-b) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--gkit-media-backdrop-checker-b) 75%);
+    background-size: 16px 16px;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+  }
+}

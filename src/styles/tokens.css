@@ -75,6 +75,8 @@
   --app-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
   --app-motion-press-scale: 0.97;
   --app-motion-hover-lift: -0.125rem;
+  --app-marquee-distance: 0px;
+  --app-marquee-duration: 6s;
 
   /* ── Layer 3: Component Layout Defaults ──────────────────────────────────── */
   --app-table-column-popover-w: 18rem;

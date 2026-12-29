@@ -40,19 +40,23 @@
     "rules": [
       {
         "from": "src/components/ui/",
-        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/"]
       },
       {
         "from": "src/components/data/",
-        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/"]
       },
       {
         "from": "src/platform/",
-        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/"]
       },
       {
         "from": "src/realtime/",
-        "forbidImportsFrom": ["src/checks/", "src/vite/"]
+        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/"]
+      },
+      {
+        "from": "src/format/",
+        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/", "src/components/"]
       }
     ]
   },
@@ -68,6 +72,11 @@
     ]
   },
   "ui": {
+    "allowedDateTimeFiles": [
+      "src/format/dateTime.ts",
+      "src/format/relativeTime.ts",
+      "src/format/index.ts"
+    ],
     "disabledRules": [
       "no-hardcoded-a11y-or-toast",
       "no-raw-table-in-modules",
@@ -85,6 +94,7 @@
       "src/styles/tokens.css",
       "src/styles/styles.css",
       "src/styles/keyframes.css",
+      "src/media/styles.css",
       "src/theme/contrast.ts",
       "src/theme/bootstrap.ts"
     ],

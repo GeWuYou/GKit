@@ -284,6 +284,11 @@
     animation: app-pop-in var(--app-motion-emphasis) var(--app-motion-easing);
   }
 
+  .app-overflow-marquee-active {
+    display: inline-block;
+    animation: app-overflow-marquee var(--app-marquee-duration, 6s) linear infinite alternate;
+  }
+
   .app-text-gold-shimmer {
     background-image: linear-gradient(
       110deg,

@@ -38,3 +38,10 @@ export {
   type SubmitShortcutOptions,
 } from './react.js'
 export { AppShortcutDialog, type AppShortcutDialogProps } from './AppShortcutDialog.js'
+export {
+  AppShortcutSettings,
+  detectShortcutConflicts,
+  isReservedShortcutChord,
+  type AppShortcutSettingsProps,
+  type ShortcutSettingEntry,
+} from './AppShortcutSettings.js'
