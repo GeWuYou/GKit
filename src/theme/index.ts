@@ -18,10 +18,13 @@ export {
   applyAppearanceToElement,
   createAppearanceBootstrapScript,
   resolveThemePreference,
+  syncAppearanceFavicon,
   type AppearanceBootstrapOptions,
   type AppearanceState,
   type DensityMode,
+  type FaviconHrefResolver,
   type ResolvedTheme,
   type SurfaceMode,
+  type SyncAppearanceFaviconOptions,
   type ThemePreference,
 } from './bootstrap.js'

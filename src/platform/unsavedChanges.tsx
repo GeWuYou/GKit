@@ -1,8 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useOptionalConfirm } from '../components/ui/ConfirmDialog.js'
+import { useWorkbenchUi } from '../provider/WorkbenchUiProvider.js'
 
 export interface UnsavedChangesEntry {
   id: string
   label?: string
+  message?: string | (() => string)
+  discard?: () => void
+}
+
+export interface RegisterUnsavedChangesOptions {
+  label?: string
+  message?: string | (() => string)
+  discard?: () => void
 }
 
 export type UnsavedChangesGuard = () => boolean | Promise<boolean>
@@ -10,19 +20,23 @@ export type UnsavedChangesGuard = () => boolean | Promise<boolean>
 export interface UnsavedChangesContextValue {
   hasUnsavedChanges: boolean
   dirtyEntries: readonly UnsavedChangesEntry[]
+  isDirtyEntry: (id: string) => boolean
   confirmNavigation: (guard?: UnsavedChangesGuard) => Promise<boolean>
+  confirmEntries: (ids: readonly string[], guard?: UnsavedChangesGuard) => Promise<boolean>
+  discardEntries: (ids: readonly string[]) => void
 }
 
 interface UnsavedChangesInternalContextValue extends UnsavedChangesContextValue {
-  setEntry: (id: string, dirty: boolean, label?: string) => void
+  setEntry: (id: string, dirty: boolean, options?: RegisterUnsavedChangesOptions) => void
 }
-
-const DEFAULT_CONFIRM_MESSAGE = 'You have unsaved changes. Leave anyway?'
 
 const DEFAULT_CONTEXT: UnsavedChangesInternalContextValue = {
   hasUnsavedChanges: false,
   dirtyEntries: [],
+  isDirtyEntry: () => false,
   confirmNavigation: async () => true,
+  confirmEntries: async () => true,
+  discardEntries: () => {},
   setEntry: () => {},
 }
 
@@ -34,14 +48,32 @@ export interface UnsavedChangesProviderProps {
   warnOnBeforeUnload?: boolean
 }
 
+function resolveEntryMessage(entry: UnsavedChangesEntry | undefined): string | undefined {
+  if (!entry?.message) return undefined
+  return typeof entry.message === 'function' ? entry.message() : entry.message
+}
+
+function runDiscardHandlers(entries: readonly UnsavedChangesEntry[]): void {
+  for (const entry of entries) {
+    entry.discard?.()
+  }
+}
+
 export function UnsavedChangesProvider({
   children,
   onConfirmNavigation,
   warnOnBeforeUnload = true,
 }: UnsavedChangesProviderProps) {
+  const { messages } = useWorkbenchUi()
+  const optionalConfirm = useOptionalConfirm()
+
   const entriesRef = useRef<Map<string, UnsavedChangesEntry>>(new Map())
   const onConfirmRef = useRef(onConfirmNavigation)
   onConfirmRef.current = onConfirmNavigation
+  const optionalConfirmRef = useRef(optionalConfirm)
+  optionalConfirmRef.current = optionalConfirm
+  const messagesRef = useRef(messages.unsavedChanges)
+  messagesRef.current = messages.unsavedChanges
 
   const [dirtyEntries, setDirtyEntries] = useState<readonly UnsavedChangesEntry[]>([])
 
@@ -50,7 +82,7 @@ export function UnsavedChangesProvider({
   }, [])
 
   const setEntry = useCallback(
-    (id: string, dirty: boolean, label?: string): void => {
+    (id: string, dirty: boolean, options?: RegisterUnsavedChangesOptions): void => {
       const map = entriesRef.current
       if (!dirty) {
         if (map.delete(id)) {
@@ -60,36 +92,92 @@ export function UnsavedChangesProvider({
       }
 
       const existing = map.get(id)
-      if (existing && existing.label === label) {
+      const label = options?.label
+      const message = options?.message
+      const discard = options?.discard
+
+      if (existing && existing.label === label && existing.message === message && existing.discard === discard) {
         return
       }
 
-      map.set(id, label === undefined ? { id } : { id, label })
+      const nextEntry: UnsavedChangesEntry = {
+        id,
+        ...(label !== undefined ? { label } : {}),
+        ...(message !== undefined ? { message } : {}),
+        ...(discard !== undefined ? { discard } : {}),
+      }
+      map.set(id, nextEntry)
       syncEntries()
     },
     [syncEntries],
   )
 
-  const confirmNavigation = useCallback(async (guard?: UnsavedChangesGuard): Promise<boolean> => {
-    const currentEntries = Array.from(entriesRef.current.values())
-    if (currentEntries.length === 0) {
-      return true
-    }
+  const confirmTargetEntries = useCallback(
+    async (targetEntries: readonly UnsavedChangesEntry[], guard?: UnsavedChangesGuard): Promise<boolean> => {
+      if (targetEntries.length === 0) {
+        return true
+      }
 
-    if (guard) {
-      return Boolean(await guard())
-    }
+      let confirmed = false
+      if (guard) {
+        confirmed = Boolean(await guard())
+      } else if (onConfirmRef.current) {
+        confirmed = Boolean(await onConfirmRef.current(targetEntries))
+      } else if (optionalConfirmRef.current) {
+        const copy = messagesRef.current
+        const customMessage = resolveEntryMessage(targetEntries[0])
+        confirmed = await optionalConfirmRef.current({
+          title: copy.title,
+          description: customMessage ?? copy.description,
+          confirmLabel: copy.leaveAction,
+          cancelLabel: copy.stayAction,
+          danger: true,
+        })
+      } else if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        const customMessage = resolveEntryMessage(targetEntries[0])
+        confirmed = window.confirm(customMessage ?? messagesRef.current.description)
+      }
 
-    if (onConfirmRef.current) {
-      return Boolean(await onConfirmRef.current(currentEntries))
-    }
+      if (confirmed) {
+        runDiscardHandlers(targetEntries)
+      }
+      return confirmed
+    },
+    [],
+  )
 
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      return window.confirm(DEFAULT_CONFIRM_MESSAGE)
-    }
+  const confirmNavigation = useCallback(
+    (guard?: UnsavedChangesGuard): Promise<boolean> => {
+      return confirmTargetEntries(Array.from(entriesRef.current.values()), guard)
+    },
+    [confirmTargetEntries],
+  )
 
-    return false
+  const confirmEntries = useCallback(
+    (ids: readonly string[], guard?: UnsavedChangesGuard): Promise<boolean> => {
+      const seen = new Set<string>()
+      const matched: UnsavedChangesEntry[] = []
+      for (const id of ids) {
+        if (seen.has(id)) continue
+        seen.add(id)
+        const entry = entriesRef.current.get(id)
+        if (entry) matched.push(entry)
+      }
+      return confirmTargetEntries(matched, guard)
+    },
+    [confirmTargetEntries],
+  )
+
+  const discardEntries = useCallback((ids: readonly string[]): void => {
+    const seen = new Set<string>()
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      entriesRef.current.get(id)?.discard?.()
+    }
   }, [])
+
+  const isDirtyEntry = useCallback((id: string): boolean => entriesRef.current.has(id), [])
 
   const hasUnsavedChanges = dirtyEntries.length > 0
 
@@ -113,26 +201,48 @@ export function UnsavedChangesProvider({
     () => ({
       hasUnsavedChanges,
       dirtyEntries,
+      isDirtyEntry,
       confirmNavigation,
+      confirmEntries,
+      discardEntries,
       setEntry,
     }),
-    [hasUnsavedChanges, dirtyEntries, confirmNavigation, setEntry],
+    [hasUnsavedChanges, dirtyEntries, isDirtyEntry, confirmNavigation, confirmEntries, discardEntries, setEntry],
   )
 
   return <UnsavedChangesContext.Provider value={value}>{children}</UnsavedChangesContext.Provider>
 }
 
 export function useUnsavedChanges(): UnsavedChangesContextValue {
-  const { hasUnsavedChanges, dirtyEntries, confirmNavigation } = useContext(UnsavedChangesContext)
-  return { hasUnsavedChanges, dirtyEntries, confirmNavigation }
+  const { hasUnsavedChanges, dirtyEntries, isDirtyEntry, confirmNavigation, confirmEntries, discardEntries } =
+    useContext(UnsavedChangesContext)
+  return { hasUnsavedChanges, dirtyEntries, isDirtyEntry, confirmNavigation, confirmEntries, discardEntries }
 }
 
-export function useRegisterUnsavedChanges(id: string, dirty: boolean, label?: string): void {
+export function useRegisterUnsavedChanges(
+  id: string,
+  dirty: boolean,
+  labelOrOptions?: string | RegisterUnsavedChangesOptions,
+): void {
   const { setEntry } = useContext(UnsavedChangesContext)
+  const label = typeof labelOrOptions === 'string' ? labelOrOptions : labelOrOptions?.label
+  const message = typeof labelOrOptions === 'object' ? labelOrOptions?.message : undefined
+  const discard = typeof labelOrOptions === 'object' ? labelOrOptions?.discard : undefined
+
+  const discardRef = useRef(discard)
+  discardRef.current = discard
+  const stableDiscard = useCallback(() => {
+    discardRef.current?.()
+  }, [])
+  const hasDiscard = typeof discard === 'function'
 
   useEffect(() => {
-    setEntry(id, dirty, label)
-  }, [setEntry, id, dirty, label])
+    setEntry(id, dirty, {
+      ...(label !== undefined ? { label } : {}),
+      ...(message !== undefined ? { message } : {}),
+      ...(hasDiscard ? { discard: stableDiscard } : {}),
+    })
+  }, [setEntry, id, dirty, label, message, hasDiscard, stableDiscard])
 
   useEffect(() => {
     return () => {

@@ -359,6 +359,40 @@ export interface WorkbenchUiMessages {
     exportCsv: string
     exportJson: string
   }
+  unsavedChanges: {
+    title: string
+    description: string
+    leaveAction: string
+    stayAction: string
+  }
+  ansiLog: {
+    showLogs: string
+    hideLogs: string
+    copyLogs: string
+    copied: string
+    searchPlaceholder: string
+    empty: string
+    noMatches: string
+    matchCount: string
+  }
+  savedViews: {
+    barLabel: string
+    saveCurrent: string
+    savePlaceholder: string
+    saveConfirm: string
+    nameRequired: string
+    deleteAria: string
+  }
+  dateTimeRange: {
+    startDate: string
+    endDate: string
+    startTime: string
+    endTime: string
+    modeLocal: string
+    modeUtc: string
+    timezoneModeLabel: string
+    invalidOrder: string
+  }
 }
 
 export type WorkbenchUiMessagesOverride = {
@@ -397,4 +431,8 @@ export type WorkbenchUiMessagesOverride = {
   dropzone?: Partial<WorkbenchUiMessages['dropzone']>
   expandable?: Partial<WorkbenchUiMessages['expandable']>
   tableExport?: Partial<WorkbenchUiMessages['tableExport']>
+  unsavedChanges?: Partial<WorkbenchUiMessages['unsavedChanges']>
+  ansiLog?: Partial<WorkbenchUiMessages['ansiLog']>
+  savedViews?: Partial<WorkbenchUiMessages['savedViews']>
+  dateTimeRange?: Partial<WorkbenchUiMessages['dateTimeRange']>
 }

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { getCloseImpact, type WorkbenchTabCloseAction, type WorkbenchTabCloseImpact } from './workbenchTabsImpact.js'
+
+export { getCloseImpact, type WorkbenchTabCloseAction, type WorkbenchTabCloseImpact }
 
 export const DEFAULT_MAX_WORKBENCH_TABS = 18
 export const DEFAULT_MAX_CLOSED_HISTORY = 20
@@ -320,6 +323,7 @@ export interface UseWorkbenchTabsResult {
   activeTab: WorkbenchTabRecord | null
   closedHistory: readonly WorkbenchTabRecord[]
   canReopenClosed: boolean
+  getCloseImpact: (action: WorkbenchTabCloseAction) => WorkbenchTabCloseImpact
   openTab: (tab: Omit<WorkbenchTabRecord, 'id'> & { id?: string }) => void
   focusTab: (id: string) => void
   closeTab: (id: string) => void
@@ -378,6 +382,7 @@ export function useWorkbenchTabs(options: WorkbenchTabsOptions = {}): UseWorkben
     () => (state.activeId ? (state.tabs.find((t) => t.id === state.activeId) ?? null) : null),
     [state.activeId, state.tabs],
   )
+  const previewCloseImpact = useCallback((action: WorkbenchTabCloseAction) => getCloseImpact(state, action), [state])
 
   return {
     tabs: state.tabs,
@@ -385,6 +390,7 @@ export function useWorkbenchTabs(options: WorkbenchTabsOptions = {}): UseWorkben
     activeTab,
     closedHistory: state.closedHistory,
     canReopenClosed: state.closedHistory.length > 0,
+    getCloseImpact: previewCloseImpact,
     openTab,
     focusTab,
     closeTab,

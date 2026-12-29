@@ -139,6 +139,10 @@ Checks:
   interaction         Forbid CSS :active, Tailwind active:scale-*, and non-canonical press attributes
   button-layout       Forbid accidental button stretching and enforce <AppRefreshActions> child hygiene
   dialog-feedback     Enforce dialog error-state surfacing and form validation feedback visibility
+  identifiers         Enforce UUIDv7 ResourceID OpenAPI contract (ID101), no client ID allocation (ID102), shared validators (ID103), and no legacy ULID fixtures (ID104)
+  browser-capability  Forbid direct browser capability/notification APIs outside approved adapters
+  native-overlay      Forbid native HTML popover attributes and showPopover/hidePopover/togglePopover methods
+  utility-extraction  Forbid dynamic Tailwind/UnoCSS utility concatenation and optional dead breakpoint prefixes
 
 Options:
   --preset <name>     Check preset: pre-build, post-build, or all

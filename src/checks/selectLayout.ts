@@ -22,13 +22,35 @@ const VALID_LAYOUTS = new Set(['compact', 'field', 'inline'])
 const UNBOUNDED_CLASS_RE =
   /(?:^|\s)(?:[a-z0-9-]+:)*(w-full|max-w-none|max-w-full|flex-1|grow|basis-full|w-\[min\(100%,[^\]]+\)\])(?=\s|$)/
 
-function getStringAttrValue(attr: ts.JsxAttribute): string | null {
-  if (!attr.initializer) return null
-  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text
-  if (ts.isJsxExpression(attr.initializer)) {
-    return getStaticStringLiteral(attr.initializer.expression)
+function isValidLayoutAttribute(attr: ts.JsxAttribute): boolean {
+  if (!attr.initializer) return false
+  if (ts.isStringLiteral(attr.initializer)) {
+    return VALID_LAYOUTS.has(attr.initializer.text)
   }
-  return null
+  if (ts.isJsxExpression(attr.initializer)) {
+    const expr = attr.initializer.expression
+    if (!expr) return false
+    if (
+      expr.kind === ts.SyntaxKind.UndefinedKeyword ||
+      expr.kind === ts.SyntaxKind.NullKeyword ||
+      (ts.isIdentifier(expr) && expr.text === 'undefined')
+    ) {
+      return false
+    }
+    const staticVal = getStaticStringLiteral(expr)
+    if (staticVal !== null) {
+      return VALID_LAYOUTS.has(staticVal)
+    }
+    if (ts.isConditionalExpression(expr)) {
+      const left = getStaticStringLiteral(expr.whenTrue)
+      const right = getStaticStringLiteral(expr.whenFalse)
+      if (left !== null && !VALID_LAYOUTS.has(left)) return false
+      if (right !== null && !VALID_LAYOUTS.has(right)) return false
+    }
+    // Dynamic expression (e.g. layout={layout} or layout={props.layout}): accept unless statically invalid.
+    return true
+  }
+  return false
 }
 
 function hasUnboundedInlineStyle(expr: ts.Expression, sf: ts.SourceFile): boolean {
@@ -56,13 +78,13 @@ function auditSelectElement(
   violations: SelectLayoutViolation[],
 ): void {
   const line = lineOfNode(sf, node)
-  let layoutValue: string | null = null
+  let layoutAttr: ts.JsxAttribute | undefined
 
   for (const prop of node.attributes.properties) {
     if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue
     const attrName = prop.name.text
     if (attrName === 'layout') {
-      layoutValue = getStringAttrValue(prop)
+      layoutAttr = prop
       continue
     }
     if (attrName === 'className' || attrName === 'triggerClassName') {
@@ -97,7 +119,7 @@ function auditSelectElement(
     }
   }
 
-  if (!layoutValue || !VALID_LAYOUTS.has(layoutValue)) {
+  if (!layoutAttr || !isValidLayoutAttribute(layoutAttr)) {
     violations.push({
       rule: 'missing-or-invalid-layout',
       file: relPath,

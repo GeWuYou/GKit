@@ -34,6 +34,7 @@ export {
   DialogTrigger,
   useConfirm,
   useConfirmWithReason,
+  useOptionalConfirm,
   type AppDrawerProps,
   type ConfirmDialogProps,
   type ConfirmDialogProviderProps,
@@ -274,3 +275,19 @@ export {
   type MarkdownTableAlignment,
 } from './AppMarkdown.js'
 export { AppExpandableContent, type AppExpandableContentProps } from './AppExpandableContent.js'
+export {
+  AppAnsiLogViewer,
+  parseAnsiSegments,
+  stripAnsi,
+  type AnsiSegment,
+  type AppAnsiLogViewerProps,
+} from './AppAnsiLogViewer.js'
+export {
+  AppDateTimeRangePicker,
+  composeDateTimeIso,
+  splitDateTimeIso,
+  type AppDateTimeRangePickerProps,
+  type DateTimeRangePreset,
+  type DateTimeRangeTimezoneMode,
+  type DateTimeRangeValue,
+} from './AppDateTimeRangePicker.js'

@@ -1,6 +1,15 @@
-import { useId, useRef, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  useCallback,
+  useId,
+  useRef,
+  type ComponentPropsWithoutRef,
+  type FocusEvent,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
+import { useResponsiveDrawerPlacement } from '../../hooks/useContainerDensity.js'
 import { cn } from '../../lib/cn.js'
 import { useShortcutBoundary } from '../../platform/shortcuts/react.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
@@ -11,6 +20,7 @@ export {
   ConfirmDialogProvider,
   useConfirm,
   useConfirmWithReason,
+  useOptionalConfirm,
   type ConfirmDialogProps,
   type ConfirmDialogProviderProps,
   type ConfirmFn,
@@ -214,10 +224,42 @@ export function DialogHeader({ className, sticky = false, ...props }: DialogHead
 
 export type DialogBodyProps = AppScrollAreaProps
 
-export function DialogBody({ className, viewportClassName, children, ...props }: DialogBodyProps) {
+const FOCUS_REVEAL_MARGIN_PX = 12
+
+export function DialogBody({ className, viewportClassName, children, onFocusCapture, ...props }: DialogBodyProps) {
+  const handleFocusCapture = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      onFocusCapture?.(event)
+      if (!(event.target instanceof HTMLElement)) return
+      const bodyRoot = event.currentTarget
+      const viewport = bodyRoot.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]') ?? bodyRoot
+      const fieldRect = event.target.getBoundingClientRect()
+      const viewportRect = viewport.getBoundingClientRect()
+      if (viewportRect.height <= 0 || fieldRect.height <= 0) return
+
+      const topEdge = viewportRect.top + FOCUS_REVEAL_MARGIN_PX
+      const bottomEdge = viewportRect.bottom - FOCUS_REVEAL_MARGIN_PX
+      let delta = 0
+      if (fieldRect.top < topEdge) {
+        delta = fieldRect.top - topEdge
+      } else if (fieldRect.bottom > bottomEdge) {
+        delta = fieldRect.bottom - bottomEdge
+      }
+      if (delta !== 0) {
+        if (typeof viewport.scrollBy === 'function') {
+          viewport.scrollBy({ top: delta, behavior: 'auto' })
+        } else {
+          viewport.scrollTop += delta
+        }
+      }
+    },
+    [onFocusCapture],
+  )
+
   return (
     <AppScrollArea
       data-slot="dialog-body"
+      onFocusCapture={handleFocusCapture}
       className={cn('@container/dialog-body flex-1 min-h-0', className)}
       viewportClassName={cn('px-4 py-4 sm:px-6 scroll-py-10', viewportClassName)}
       {...props}
@@ -271,7 +313,10 @@ export function DialogFooter({ className, sticky = false, ...props }: DialogFoot
 export interface AppDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  side?: 'left' | 'right' | 'bottom'
+  /** Drawer placement. `'auto'` resolves to `'bottom'` on narrow viewports and `desktopSide` on wide viewports. */
+  side?: 'left' | 'right' | 'bottom' | 'auto'
+  /** Desktop placement when `side="auto"`. Defaults to `'right'`. */
+  desktopSide?: 'left' | 'right'
   size?: 'sm' | 'md' | 'lg' | 'xl'
   title: ReactNode
   description?: ReactNode
@@ -292,6 +337,7 @@ export function AppDrawer({
   open,
   onOpenChange,
   side = 'right',
+  desktopSide = 'right',
   size = 'md',
   title,
   description,
@@ -304,7 +350,10 @@ export function AppDrawer({
   bodyClassName,
   children,
 }: AppDrawerProps) {
-  const motion: DialogMotion = side === 'left' ? 'drawer-left' : side === 'bottom' ? 'sheet-bottom' : 'drawer-right'
+  const responsiveSide = useResponsiveDrawerPlacement({ desktopSide })
+  const resolvedSide = side === 'auto' ? responsiveSide : side
+  const motion: DialogMotion =
+    resolvedSide === 'left' ? 'drawer-left' : resolvedSide === 'bottom' ? 'sheet-bottom' : 'drawer-right'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -313,11 +362,11 @@ export function AppDrawer({
         mobileSheet={false}
         scrollable={false}
         stickyLayout
-        showSheetHandle={side === 'bottom'}
+        showSheetHandle={resolvedSide === 'bottom'}
         dismissible={dismissible}
         showClose={showClose}
         closeLabel={closeLabel}
-        className={cn(side !== 'bottom' && DRAWER_SIZE_CLASS[size], className)}
+        className={cn(resolvedSide !== 'bottom' && DRAWER_SIZE_CLASS[size], className)}
       >
         <DialogHeader sticky>
           <DialogTitle>{title}</DialogTitle>

@@ -1,5 +1,6 @@
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Loader2, Plus, X } from 'lucide-react'
+import { useAsyncSuggestions, type AsyncSuggestionsFetcher } from '../../hooks/useAsyncSuggestions.js'
 import { cn } from '../../lib/cn.js'
 import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { Button } from './Button.js'
@@ -11,6 +12,10 @@ export interface AppTagInputProps {
   label: string
   placeholder?: string
   suggestions?: readonly string[]
+  /** Optional abortable paginated async suggestion fetcher powered by `useAsyncSuggestions`. */
+  onSearchSuggestions?: AsyncSuggestionsFetcher<string>
+  /** Debounce delay in ms for `onSearchSuggestions`. Defaults to `200`. */
+  searchDebounceMs?: number
   maxTags?: number
   maxLength?: number
   caseSensitive?: boolean
@@ -30,6 +35,8 @@ export function AppTagInput({
   label,
   placeholder,
   suggestions = [],
+  onSearchSuggestions,
+  searchDebounceMs = 200,
   maxTags = 16,
   maxLength = 64,
   caseSensitive = false,
@@ -51,23 +58,33 @@ export function AppTagInput({
     [caseSensitive],
   )
 
+  const noopFetcher = useCallback<AsyncSuggestionsFetcher<string>>(async () => [], [])
+  const asyncSuggestions = useAsyncSuggestions<string>({
+    fetchPage: onSearchSuggestions ?? noopFetcher,
+    query: draft,
+    enabled: Boolean(onSearchSuggestions) && !disabled,
+    debounceMs: searchDebounceMs,
+    dedupeKey: normalizeKey,
+  })
+
   const selectedKeys = useMemo(() => new Set(value.map(normalizeKey)), [value, normalizeKey])
 
   const visibleSuggestions = useMemo(() => {
     const query = draft.trim().toLowerCase()
     const seen = new Set(selectedKeys)
     const out: string[] = []
-    for (const item of suggestions) {
+    const combined = onSearchSuggestions ? [...asyncSuggestions.items, ...suggestions] : suggestions
+    for (const item of combined) {
       const clean = item.trim()
       const key = normalizeKey(clean)
       if (!clean || seen.has(key)) continue
-      if (query && !clean.toLowerCase().includes(query)) continue
+      if (!onSearchSuggestions && query && !clean.toLowerCase().includes(query)) continue
       seen.add(key)
       out.push(clean)
-      if (out.length >= 8) break
+      if (!onSearchSuggestions && out.length >= 8) break
     }
     return out
-  }, [suggestions, draft, selectedKeys, normalizeKey])
+  }, [suggestions, asyncSuggestions.items, onSearchSuggestions, draft, selectedKeys, normalizeKey])
 
   const commitTag = (raw: string) => {
     const clean = raw.trim()
@@ -171,8 +188,8 @@ export function AppTagInput({
         </p>
       )}
 
-      {visibleSuggestions.length > 0 && !disabled && (
-        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t.suggestions}>
+      {(visibleSuggestions.length > 0 || asyncSuggestions.loading) && !disabled && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t.suggestions}>
           {visibleSuggestions.map((suggestion) => (
             <button
               key={suggestion}
@@ -184,6 +201,24 @@ export function AppTagInput({
               <span>{suggestion}</span>
             </button>
           ))}
+          {(asyncSuggestions.loading || asyncSuggestions.loadingMore) && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--app-fg-muted)]">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              <span>{messages.common.loading}</span>
+            </span>
+          )}
+          {onSearchSuggestions &&
+            asyncSuggestions.hasMore &&
+            !asyncSuggestions.loading &&
+            !asyncSuggestions.loadingMore && (
+              <button
+                type="button"
+                onClick={() => asyncSuggestions.loadMore()}
+                className="inline-flex cursor-pointer items-center rounded-md border border-[var(--app-border)] bg-[var(--app-surface-muted)] px-2 py-0.5 text-[11px] text-[var(--app-primary-text)] hover:bg-[var(--app-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
+              >
+                {messages.expandable.showMore}
+              </button>
+            )}
         </div>
       )}
     </div>

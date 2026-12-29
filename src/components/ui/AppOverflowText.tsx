@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import * as TooltipPrimitive from '@radix-ui/react-tooltip'
+import {
+  DEFAULT_OVERFLOW_TOOLTIP_CLOSE_DELAY_MS,
+  DEFAULT_OVERFLOW_TOOLTIP_OPEN_DELAY_MS,
+  useOverflowTooltip,
+} from '../../hooks/useOverflowTooltip.js'
 import { cn } from '../../lib/cn.js'
-import { AppActionTooltip } from './AppActionTooltip.js'
 
 export interface AppOverflowTextProps {
   children: ReactNode
@@ -16,6 +21,10 @@ export interface AppOverflowTextProps {
   marqueeSpeedPxPerSec?: number
   side?: 'top' | 'right' | 'bottom' | 'left'
   delayMs?: number
+  /** Hover-bridge grace period before dismissing when moving from text to tooltip (ms). Defaults to `120`. */
+  closeDelayMs?: number
+  /** Make truncated text keyboard-focusable (`tabIndex={0}`) per WCAG 1.4.13. Defaults to `true`. */
+  focusable?: boolean
   className?: string
 }
 
@@ -25,8 +34,9 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Truncating text primitive that reveals a Radix `<AppActionTooltip>` only when its content
- * actually overflows its container (`scrollWidth > clientWidth || scrollHeight > clientHeight`),
+ * Truncating text primitive powered by `useOverflowTooltip` (WCAG 1.4.13 focusable,
+ * Escape-dismissible, hover-bridge grace period). Reveals a Radix Tooltip only when
+ * content actually overflows its container (`scrollWidth > clientWidth || scrollHeight > clientHeight`),
  * monitored via `ResizeObserver`. Optionally animates overflowing single-line text via marquee.
  */
 export function AppOverflowText({
@@ -37,41 +47,21 @@ export function AppOverflowText({
   marquee = false,
   marqueeSpeedPxPerSec = 32,
   side = 'top',
-  delayMs,
+  delayMs = DEFAULT_OVERFLOW_TOOLTIP_OPEN_DELAY_MS,
+  closeDelayMs = DEFAULT_OVERFLOW_TOOLTIP_CLOSE_DELAY_MS,
+  focusable = true,
   className,
 }: AppOverflowTextProps) {
-  const containerRef = useRef<HTMLElement | null>(null)
-  const innerRef = useRef<HTMLSpanElement | null>(null)
-  const [isOverflowing, setIsOverflowing] = useState(false)
-  const [overflowPx, setOverflowPx] = useState(0)
   const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion)
-
   const isMultiLine = lines > 1
 
-  const measure = useCallback(() => {
-    const el = containerRef.current
-    if (!el) return
-    const inner = innerRef.current
-    const scrollW = inner ? Math.max(el.scrollWidth, inner.scrollWidth) : el.scrollWidth
-    const overflowX = scrollW - el.clientWidth
-    const overflowY = el.scrollHeight - el.clientHeight
-    const overflowing = overflowX > 0 || overflowY > 0
-    setIsOverflowing(overflowing)
-    setOverflowPx(Math.max(0, Math.ceil(overflowX)))
-  }, [])
-
-  useLayoutEffect(() => {
-    measure()
-  }, [measure, children, lines, marquee])
-
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => measure())
-    observer.observe(el)
-    if (innerRef.current) observer.observe(innerRef.current)
-    return () => observer.disconnect()
-  }, [measure])
+  const { containerRef, innerRef, isOverflowing, overflowPx, open, setOpen, triggerProps, contentProps } =
+    useOverflowTooltip({
+      openDelayMs: delayMs,
+      closeDelayMs,
+      focusable,
+      deps: [children, lines, marquee],
+    })
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -100,12 +90,8 @@ export function AppOverflowText({
       }
     : undefined
 
-  const setRef = (node: HTMLElement | null) => {
-    containerRef.current = node
-  }
-
   const sharedClass = cn(
-    'min-w-0 max-w-full overflow-hidden',
+    'min-w-0 max-w-full overflow-hidden rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
     !isMultiLine && (marquee ? 'block whitespace-nowrap' : 'block truncate'),
     className,
   )
@@ -125,37 +111,43 @@ export function AppOverflowText({
 
   const element =
     as === 'div' ? (
-      <div
-        ref={setRef}
-        data-overflowing={isOverflowing ? 'true' : 'false'}
-        style={multiLineStyle}
-        className={sharedClass}
-      >
+      <div ref={containerRef} {...triggerProps} style={multiLineStyle} className={sharedClass}>
         {content}
       </div>
     ) : as === 'p' ? (
-      <p
-        ref={setRef}
-        data-overflowing={isOverflowing ? 'true' : 'false'}
-        style={multiLineStyle}
-        className={sharedClass}
-      >
+      <p ref={containerRef} {...triggerProps} style={multiLineStyle} className={sharedClass}>
         {content}
       </p>
     ) : (
-      <span
-        ref={setRef}
-        data-overflowing={isOverflowing ? 'true' : 'false'}
-        style={multiLineStyle}
-        className={sharedClass}
-      >
+      <span ref={containerRef} {...triggerProps} style={multiLineStyle} className={sharedClass}>
         {content}
       </span>
     )
 
+  const tooltipContent = tooltip ?? children
+  const hasContent = tooltipContent !== null && tooltipContent !== undefined && tooltipContent !== false
+
   return (
-    <AppActionTooltip content={tooltip ?? children} side={side} delayMs={delayMs} disabled={!isOverflowing}>
-      {element}
-    </AppActionTooltip>
+    <TooltipPrimitive.Root
+      open={open && hasContent}
+      onOpenChange={(next) => {
+        if (!next) setOpen(false)
+      }}
+      delayDuration={delayMs}
+    >
+      <TooltipPrimitive.Trigger asChild>{element}</TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          side={side}
+          sideOffset={8}
+          {...contentProps}
+          className={cn(
+            'z-[var(--app-z-tooltip)] max-w-xs rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-raised)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] app-popover-motion',
+          )}
+        >
+          {tooltipContent}
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
   )
 }

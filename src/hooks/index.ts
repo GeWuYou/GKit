@@ -17,8 +17,10 @@ export {
   resolveContainerDensity,
   useContainerDensity,
   useContainerDensityRef,
+  useResponsiveDrawerPlacement,
   useResponsiveSheetPlacement,
   type ContainerDensity,
+  type ResponsiveDrawerPlacementOptions,
   type UseContainerDensityRefResult,
 } from './useContainerDensity.js'
 export { useLoadingRows, type UseLoadingRowsOptions } from './useLoadingRows.js'
@@ -63,3 +65,19 @@ export {
 } from './useCollapsibleHeight.js'
 export { useAutoRefresh, type UseAutoRefreshOptions } from './useAutoRefresh.js'
 export { useDebouncedValue } from './useDebouncedValue.js'
+export {
+  useAsyncSuggestions,
+  type AsyncSuggestionsFetcher,
+  type AsyncSuggestionsPage,
+  type UseAsyncSuggestionsOptions,
+  type UseAsyncSuggestionsResult,
+} from './useAsyncSuggestions.js'
+export {
+  DEFAULT_OVERFLOW_TOOLTIP_CLOSE_DELAY_MS,
+  DEFAULT_OVERFLOW_TOOLTIP_OPEN_DELAY_MS,
+  useOverflowTooltip,
+  type OverflowTooltipContentProps,
+  type OverflowTooltipTriggerProps,
+  type UseOverflowTooltipOptions,
+  type UseOverflowTooltipResult,
+} from './useOverflowTooltip.js'

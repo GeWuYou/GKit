@@ -19,7 +19,9 @@ export interface WorkbenchProvidersProps extends Omit<WorkbenchUiProviderProps, 
 
 /**
  * Composite root provider stack composing:
- * `WorkbenchUiProvider > ShortcutProvider > UnsavedChangesProvider > ToastProvider > ConfirmDialogProvider`.
+ * `WorkbenchUiProvider > ShortcutProvider > ToastProvider > ConfirmDialogProvider > UnsavedChangesProvider`.
+ * Nesting `UnsavedChangesProvider` inside `ConfirmDialogProvider` enables localized Radix `<ConfirmDialog>`
+ * prompts by default instead of native `window.confirm()`.
  * Inherits stabilized `messages` / `localeCatalogs` memoization from `<WorkbenchUiProvider>`.
  */
 export function WorkbenchProviders({
@@ -38,6 +40,10 @@ export function WorkbenchProviders({
 }: WorkbenchProvidersProps) {
   let content = children
 
+  if (unsavedChanges !== false) {
+    content = <UnsavedChangesProvider {...unsavedChanges}>{content}</UnsavedChangesProvider>
+  }
+
   if (confirmDialog) {
     content = <ConfirmDialogProvider>{content}</ConfirmDialogProvider>
   }
@@ -45,10 +51,6 @@ export function WorkbenchProviders({
   if (toast !== false) {
     const toastProps = { renderToaster: true, ...toast }
     content = <ToastProvider {...toastProps}>{content}</ToastProvider>
-  }
-
-  if (unsavedChanges !== false) {
-    content = <UnsavedChangesProvider {...unsavedChanges}>{content}</UnsavedChangesProvider>
   }
 
   if (shortcuts !== false) {
