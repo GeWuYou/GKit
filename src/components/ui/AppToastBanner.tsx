@@ -16,8 +16,10 @@ export interface AppToastBannerProps {
 const EXIT_FALLBACK_MS = 220
 
 /**
- * Accessible floating toast banner with enter/exit motion, keyboard dismissal,
- * and mobile bottom-navigation safe-area clearance.
+ * @deprecated Prefer `<ToastProvider>` + `useToastQueue()` + `<AppToaster />` for stacked multi-toast
+ * notifications with persistent `aria-live` regions, `role="alert"` errors, pause-on-hover, and action buttons.
+ *
+ * Thin compatibility shim kept for single-toast callers.
  */
 export function AppToastBanner({ toast, onDismiss, className }: AppToastBannerProps) {
   const [displayed, setDisplayed] = useState<ToastMessage | null>(toast)
@@ -40,11 +42,13 @@ export function AppToastBanner({ toast, onDismiss, className }: AppToastBannerPr
 
   if (!displayed) return null
 
+  const isError = displayed.kind === 'error'
+
   return (
     <div
       key={displayed.id}
-      role="status"
-      aria-live="polite"
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
       tabIndex={0}
       onClick={onDismiss}
       onKeyDown={(e) => {
@@ -60,7 +64,7 @@ export function AppToastBanner({ toast, onDismiss, className }: AppToastBannerPr
         }
       }}
       className={cn(
-        'fixed bottom-[calc(var(--app-mobile-nav-h)+env(safe-area-inset-bottom)+0.75rem)] md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 flex cursor-pointer items-center gap-2.5 rounded-xl border bg-[var(--app-surface-raised)] px-4 py-3 text-sm font-medium shadow-[var(--app-shadow-floating)]',
+        'fixed bottom-[calc(var(--app-mobile-nav-h)+env(safe-area-inset-bottom)+0.75rem)] md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-[var(--app-z-toast)] flex cursor-pointer items-center gap-2.5 rounded-xl border bg-[var(--app-surface-raised)] px-4 py-3 text-sm font-medium shadow-[var(--app-shadow-floating)]',
         exiting ? 'app-toast-exit pointer-events-none' : 'app-toast-enter',
         displayed.kind === 'success' && 'border-[var(--app-success-border)] text-[var(--app-success)]',
         displayed.kind === 'error' && 'border-[var(--app-danger-border)] text-[var(--app-danger)]',

@@ -1,7 +1,13 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import * as TooltipPrimitive from '@radix-ui/react-tooltip'
+import { installPressFeedback } from '../platform/pressFeedback.js'
 import {
   DEFAULT_EN_MESSAGES,
   DEFAULT_ZH_CN_MESSAGES,
+  getRegisteredWorkbenchLocales,
+  mergeWorkbenchMessages,
+  registerWorkbenchLocale,
+  resolveWorkbenchMessages,
   type WorkbenchUiLocale,
   type WorkbenchUiMessages,
   type WorkbenchUiMessagesOverride,
@@ -10,6 +16,10 @@ import {
 export {
   DEFAULT_EN_MESSAGES,
   DEFAULT_ZH_CN_MESSAGES,
+  getRegisteredWorkbenchLocales,
+  mergeWorkbenchMessages,
+  registerWorkbenchLocale,
+  resolveWorkbenchMessages,
   type WorkbenchUiLocale,
   type WorkbenchUiMessages,
   type WorkbenchUiMessagesOverride,
@@ -18,54 +28,66 @@ export {
 export interface WorkbenchUiContextValue {
   locale: WorkbenchUiLocale
   messages: WorkbenchUiMessages
+  storagePrefix: string
 }
 
 const DEFAULT_CONTEXT_VALUE: WorkbenchUiContextValue = {
   locale: 'en',
   messages: DEFAULT_EN_MESSAGES,
+  storagePrefix: 'gkit',
 }
 
 const WorkbenchUiContext = createContext<WorkbenchUiContextValue>(DEFAULT_CONTEXT_VALUE)
 
 export interface WorkbenchUiProviderProps {
+  /** Active BCP-47 locale tag (e.g. `'en'`, `'zh-CN'`, `'ja-JP'`). Defaults to `'en'`. */
   locale?: WorkbenchUiLocale
+  /** Per-provider partial overrides merged on top of the resolved locale catalog. */
   messages?: WorkbenchUiMessagesOverride
+  /** Optional provider-scoped BCP-47 locale catalogs merged before `messages`. */
+  localeCatalogs?: Readonly<Record<string, WorkbenchUiMessagesOverride>>
+  /** Storage key prefix shared by persisted workbench controls. Defaults to `'gkit'`. */
+  storagePrefix?: string
+  /** Auto-install the multi-pointer press feedback runtime (`[data-app-pressing]`). Defaults to `true`. */
+  enablePressFeedback?: boolean
+  /** Shared Radix TooltipProvider delay duration in ms. Defaults to `200`. */
+  tooltipDelayDuration?: number
+  /** Skip mounting the internal `<TooltipProvider>` when an outer provider already wraps the app. */
+  disableTooltipProvider?: boolean
   children: ReactNode
 }
 
-function mergeMessages(base: WorkbenchUiMessages, override?: WorkbenchUiMessagesOverride): WorkbenchUiMessages {
-  if (!override) return base
-  return {
-    common: { ...base.common, ...override.common },
-    identifier: { ...base.identifier, ...override.identifier },
-    error: { ...base.error, ...override.error },
-    batchBar: { ...base.batchBar, ...override.batchBar },
-    refresh: { ...base.refresh, ...override.refresh },
-    pagination: { ...base.pagination, ...override.pagination },
-    dataTable: { ...base.dataTable, ...override.dataTable },
-    workspaceTabs: { ...base.workspaceTabs, ...override.workspaceTabs },
-    appearance: {
-      ...base.appearance,
-      ...override.appearance,
-      presets: { ...base.appearance.presets, ...override.appearance?.presets },
-    },
-    commandPalette: { ...base.commandPalette, ...override.commandPalette },
-    codeBlock: { ...base.codeBlock, ...override.codeBlock },
-    tagInput: { ...base.tagInput, ...override.tagInput },
-    errorBoundary: { ...base.errorBoundary, ...override.errorBoundary },
-  }
-}
+export function WorkbenchUiProvider({
+  locale = 'en',
+  messages,
+  localeCatalogs,
+  storagePrefix = 'gkit',
+  enablePressFeedback = true,
+  tooltipDelayDuration = 200,
+  disableTooltipProvider = false,
+  children,
+}: WorkbenchUiProviderProps) {
+  useEffect(() => {
+    if (!enablePressFeedback) return
+    return installPressFeedback()
+  }, [enablePressFeedback])
 
-export function WorkbenchUiProvider({ locale = 'en', messages, children }: WorkbenchUiProviderProps) {
   const value = useMemo<WorkbenchUiContextValue>(() => {
-    const base = locale === 'zh-CN' ? DEFAULT_ZH_CN_MESSAGES : DEFAULT_EN_MESSAGES
+    const base = resolveWorkbenchMessages(locale, localeCatalogs)
     return {
       locale,
-      messages: mergeMessages(base, messages),
+      messages: mergeWorkbenchMessages(base, messages),
+      storagePrefix,
     }
-  }, [locale, messages])
+  }, [locale, localeCatalogs, messages, storagePrefix])
 
-  return <WorkbenchUiContext.Provider value={value}>{children}</WorkbenchUiContext.Provider>
+  const content = disableTooltipProvider ? (
+    children
+  ) : (
+    <TooltipPrimitive.Provider delayDuration={tooltipDelayDuration}>{children}</TooltipPrimitive.Provider>
+  )
+
+  return <WorkbenchUiContext.Provider value={value}>{content}</WorkbenchUiContext.Provider>
 }
 
 export function useWorkbenchUi(): WorkbenchUiContextValue {

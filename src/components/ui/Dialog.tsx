@@ -1,16 +1,27 @@
-import * as React from 'react'
+import { useRef, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
+import { useShortcutBoundary } from '../../platform/shortcuts/react.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppScrollArea, type AppScrollAreaProps } from './AppScrollArea.js'
-import { Button } from './Button.js'
+
+export {
+  ConfirmDialog,
+  ConfirmDialogProvider,
+  useConfirm,
+  type ConfirmDialogProps,
+  type ConfirmDialogProviderProps,
+  type ConfirmFn,
+  type ConfirmOptions,
+} from './ConfirmDialog.js'
 
 export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 
 export type DialogSize = 'compact' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '5xl'
+export type DialogMotion = 'dialog' | 'drawer-left' | 'drawer-right' | 'sheet-bottom'
 
 const DIALOG_SIZE_CLASS: Record<DialogSize, string> = {
   compact: 'sm:max-w-md',
@@ -32,22 +43,36 @@ const DIALOG_SIZE_CLASS_MD: Record<DialogSize, string> = {
   '5xl': 'md:max-w-5xl',
 }
 
-export interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+const DRAWER_SIZE_CLASS: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
+  sm: 'w-[min(92vw,20rem)]',
+  md: 'w-[min(92vw,26rem)]',
+  lg: 'w-[min(92vw,34rem)]',
+  xl: 'w-[min(94vw,44rem)]',
+}
+
+export interface DialogContentProps extends ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   showClose?: boolean
   closeLabel?: string
-  motion?: 'dialog' | 'drawer-left'
+  motion?: DialogMotion
   mobileSheet?: boolean
   sheetBreakpoint?: 'sm' | 'md'
   scrollable?: boolean
   stickyLayout?: boolean
   showSheetHandle?: boolean
   size?: DialogSize
+  /** When `false`, blocks Escape key and outside pointer dismissal and hides the close button unless explicitly shown. Defaults to `true`. */
+  dismissible?: boolean
+}
+
+function DialogShortcutBoundary({ id }: { id: string }) {
+  useShortcutBoundary({ id, active: true, blocking: true })
+  return null
 }
 
 export function DialogContent({
   className,
   children,
-  showClose = true,
+  showClose,
   closeLabel,
   motion = 'dialog',
   mobileSheet = true,
@@ -56,46 +81,89 @@ export function DialogContent({
   stickyLayout = false,
   showSheetHandle = false,
   size = 'md',
+  dismissible = true,
+  onEscapeKeyDown,
+  onPointerDownOutside,
+  onInteractOutside,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
   const { messages } = useWorkbenchUi()
   const resolvedCloseLabel = closeLabel ?? messages.common.close
+  const resolvedShowClose = showClose ?? dismissible
+  const previousFocusRef = useRef<HTMLElement | null>(null)
 
-  const isDrawer = motion === 'drawer-left'
-  const wrapScroll = scrollable && !stickyLayout && !isDrawer
+  const isSideDrawer = motion === 'drawer-left' || motion === 'drawer-right'
+  const isBottomSheet = motion === 'sheet-bottom'
+  const wrapScroll = scrollable && !stickyLayout && !isSideDrawer
+
+  const positioningClass =
+    motion === 'drawer-left'
+      ? 'left-0 top-0 bottom-0 max-h-none rounded-none rounded-r-2xl border-l-0 border-y-0 app-drawer-motion-left'
+      : motion === 'drawer-right'
+        ? 'right-0 top-0 bottom-0 max-h-none rounded-none rounded-l-2xl border-r-0 border-y-0 app-drawer-motion-right'
+        : isBottomSheet
+          ? 'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] app-sheet-motion-bottom'
+          : mobileSheet
+            ? sheetBreakpoint === 'md'
+              ? cn(
+                  'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[92vw] md:max-h-[88dvh] md:rounded-2xl md:border md:pb-0 app-sheet-motion-md',
+                  DIALOG_SIZE_CLASS_MD[size],
+                )
+              : cn(
+                  'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[92vw] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion',
+                  DIALOG_SIZE_CLASS[size],
+                )
+            : cn(
+                'left-1/2 top-1/2 w-[92vw] max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl app-dialog-motion',
+                DIALOG_SIZE_CLASS[size],
+              )
 
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--app-scrim)] backdrop-blur-xs app-overlay-backdrop" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-[var(--app-z-modal)] bg-[var(--app-scrim)] backdrop-blur-xs app-overlay-backdrop" />
       <DialogPrimitive.Content
+        onOpenAutoFocus={(event) => {
+          const active = typeof document !== 'undefined' ? document.activeElement : null
+          previousFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          const target = previousFocusRef.current
+          previousFocusRef.current = null
+          if (!event.defaultPrevented && target && target.isConnected) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          if (!dismissible) event.preventDefault()
+          onEscapeKeyDown?.(event)
+        }}
+        onPointerDownOutside={(event) => {
+          if (!dismissible) event.preventDefault()
+          onPointerDownOutside?.(event)
+        }}
+        onInteractOutside={(event) => {
+          if (!dismissible) event.preventDefault()
+          onInteractOutside?.(event)
+        }}
         className={cn(
-          'fixed z-50 flex flex-col overflow-hidden border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none',
-          isDrawer
-            ? 'left-0 top-0 bottom-0 max-h-none rounded-none rounded-r-2xl border-l-0 border-y-0 app-drawer-motion-left'
-            : mobileSheet
-              ? sheetBreakpoint === 'md'
-                ? cn(
-                    'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[92vw] md:max-h-[88dvh] md:rounded-2xl md:border md:pb-0 app-sheet-motion-md',
-                    DIALOG_SIZE_CLASS_MD[size],
-                  )
-                : cn(
-                    'inset-x-0 bottom-0 top-auto translate-x-0 translate-y-0 w-full max-w-none rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[92vw] sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:pb-0 app-sheet-motion',
-                    DIALOG_SIZE_CLASS[size],
-                  )
-              : cn(
-                  'left-1/2 top-1/2 w-[92vw] max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl app-dialog-motion',
-                  DIALOG_SIZE_CLASS[size],
-                ),
+          'fixed z-[var(--app-z-modal)] flex flex-col overflow-hidden border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none',
+          positioningClass,
           className,
         )}
         {...props}
       >
-        {showSheetHandle && mobileSheet && !isDrawer && (
+        <DialogShortcutBoundary id={`dialog-${motion}`} />
+        {showSheetHandle && (isBottomSheet || (mobileSheet && !isSideDrawer)) && (
           <div
             aria-hidden="true"
             className={cn(
               'mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-[var(--app-border-strong)] shrink-0',
-              sheetBreakpoint === 'md' ? 'md:hidden' : 'sm:hidden',
+              !isBottomSheet && (sheetBreakpoint === 'md' ? 'md:hidden' : 'sm:hidden'),
             )}
           />
         )}
@@ -106,12 +174,12 @@ export function DialogContent({
         ) : (
           children
         )}
-        {showClose && (
+        {resolvedShowClose && (
           <DialogPrimitive.Close
             aria-label={resolvedCloseLabel}
             className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--app-fg-muted)] hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
@@ -119,7 +187,7 @@ export function DialogContent({
   )
 }
 
-export interface DialogHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface DialogHeaderProps extends HTMLAttributes<HTMLDivElement> {
   sticky?: boolean
 }
 
@@ -145,8 +213,8 @@ export function DialogBody({ className, viewportClassName, children, ...props }:
   return (
     <AppScrollArea
       data-slot="dialog-body"
-      className={cn('flex-1 min-h-0', className)}
-      viewportClassName={cn('px-4 py-4 sm:px-6', viewportClassName)}
+      className={cn('@container/dialog-body flex-1 min-h-0', className)}
+      viewportClassName={cn('px-4 py-4 sm:px-6 scroll-py-10', viewportClassName)}
       {...props}
     >
       {children}
@@ -154,7 +222,7 @@ export function DialogBody({ className, viewportClassName, children, ...props }:
   )
 }
 
-export function DialogTitle({ className, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>) {
+export function DialogTitle({ className, ...props }: ComponentPropsWithoutRef<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
       className={cn('text-lg font-semibold tracking-tight text-[var(--app-fg)]', className)}
@@ -166,7 +234,7 @@ export function DialogTitle({ className, ...props }: React.ComponentPropsWithout
 export function DialogDescription({
   className,
   ...props
-}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
+}: ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
   return (
     <DialogPrimitive.Description
       className={cn('text-sm text-[var(--app-fg-muted)] leading-relaxed', className)}
@@ -175,7 +243,7 @@ export function DialogDescription({
   )
 }
 
-export interface DialogFooterProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface DialogFooterProps extends HTMLAttributes<HTMLDivElement> {
   sticky?: boolean
 }
 
@@ -195,46 +263,72 @@ export function DialogFooter({ className, sticky = false, ...props }: DialogFoot
   )
 }
 
-export interface ConfirmDialogProps {
+export interface AppDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  title: string
-  description: string
-  confirmLabel?: string
-  cancelLabel?: string
-  danger?: boolean
-  loading?: boolean
-  onConfirm: () => void
+  side?: 'left' | 'right' | 'bottom'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
+  title: ReactNode
+  description?: ReactNode
+  footer?: ReactNode
+  dismissible?: boolean
+  showClose?: boolean
+  closeLabel?: string
+  scrollable?: boolean
+  className?: string
+  bodyClassName?: string
+  children: ReactNode
 }
 
-export function ConfirmDialog({
+/**
+ * Side or bottom workbench drawer built on Radix Dialog + shortcut boundary + `<AppScrollArea>`.
+ */
+export function AppDrawer({
   open,
   onOpenChange,
+  side = 'right',
+  size = 'md',
   title,
   description,
-  confirmLabel,
-  cancelLabel,
-  danger,
-  loading,
-  onConfirm,
-}: ConfirmDialogProps) {
-  const { messages } = useWorkbenchUi()
+  footer,
+  dismissible = true,
+  showClose,
+  closeLabel,
+  scrollable = true,
+  className,
+  bodyClassName,
+  children,
+}: AppDrawerProps) {
+  const motion: DialogMotion = side === 'left' ? 'drawer-left' : side === 'bottom' ? 'sheet-bottom' : 'drawer-right'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent mobileSheet={false} className="w-[min(92vw,28rem)]">
-        <DialogHeader>
+      <DialogContent
+        motion={motion}
+        mobileSheet={false}
+        scrollable={false}
+        stickyLayout
+        showSheetHandle={side === 'bottom'}
+        dismissible={dismissible}
+        showClose={showClose}
+        closeLabel={closeLabel}
+        className={cn(side !== 'bottom' && DRAWER_SIZE_CLASS[size], className)}
+      >
+        <DialogHeader sticky>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-            {cancelLabel ?? messages.common.cancel}
-          </Button>
-          <Button variant={danger ? 'dangerSolid' : 'default'} onClick={onConfirm} disabled={loading}>
-            {confirmLabel ?? messages.common.confirm}
-          </Button>
-        </DialogFooter>
+        {scrollable ? (
+          <DialogBody viewportClassName={bodyClassName}>{children}</DialogBody>
+        ) : (
+          <div
+            data-slot="dialog-body"
+            className={cn('@container/dialog-body flex-1 min-h-0 px-4 py-4 sm:px-6', bodyClassName)}
+          >
+            {children}
+          </div>
+        )}
+        {footer && <DialogFooter sticky>{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
   )

@@ -2,24 +2,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  checkA11yGovernance,
-  checkSkeletonGovernance,
-  checkThemeTokenGovernance,
-  runScrollbarGovernance,
-  runSelectLayoutGovernance,
-  runUiGovernance,
-  type GKitChecksConfig,
-} from './index.js'
+import { ALL_CHECK_NAMES, runSelectedGovernanceChecks, type CheckName, type GKitChecksConfig } from './index.js'
 
-type CheckName = 'scrollbar' | 'select-layout' | 'skeleton' | 'ui' | 'theme-tokens' | 'a11y'
-
-const ALL_CHECKS: readonly CheckName[] = ['scrollbar', 'select-layout', 'skeleton', 'ui', 'theme-tokens', 'a11y']
+const CHECK_ALIASES: Readonly<Record<string, CheckName>> = {
+  'form-validation': 'dialog-feedback',
+}
 
 interface ParsedArgs {
   checks: CheckName[]
   root: string
   configPath: string | null
+  filesJsonPath: string | null
   json: boolean
   help: boolean
 }
@@ -28,6 +21,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   const checks: CheckName[] = []
   let root = process.cwd()
   let configPath: string | null = null
+  let filesJsonPath: string | null = null
   let json = false
   let help = false
 
@@ -43,17 +37,22 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (arg === '--config' && argv[i + 1]) {
       configPath = path.resolve(argv[i + 1])
       i += 1
+    } else if (arg === '--files-json' && argv[i + 1]) {
+      filesJsonPath = path.resolve(argv[i + 1])
+      i += 1
     } else if (arg === 'all') {
-      checks.push(...ALL_CHECKS)
-    } else if ((ALL_CHECKS as readonly string[]).includes(arg)) {
+      checks.push(...ALL_CHECK_NAMES)
+    } else if ((ALL_CHECK_NAMES as readonly string[]).includes(arg)) {
       checks.push(arg as CheckName)
+    } else if (arg in CHECK_ALIASES) {
+      checks.push(CHECK_ALIASES[arg])
     } else {
       throw new Error(`Unknown argument or check name: "${arg}"`)
     }
   }
 
-  const deduped = checks.length > 0 ? [...new Set(checks)] : [...ALL_CHECKS]
-  return { checks: deduped, root, configPath, json, help }
+  const deduped = checks.length > 0 ? [...new Set(checks)] : [...ALL_CHECK_NAMES]
+  return { checks: deduped, root, configPath, filesJsonPath, json, help }
 }
 
 function loadConfig(root: string, explicitPath: string | null): GKitChecksConfig {
@@ -68,23 +67,53 @@ function loadConfig(root: string, explicitPath: string | null): GKitChecksConfig
   return JSON.parse(raw) as GKitChecksConfig
 }
 
+function loadFilesJson(filesJsonPath: string): string[] {
+  if (!fs.existsSync(filesJsonPath)) {
+    throw new Error(`Files JSON not found: ${filesJsonPath}`)
+  }
+  const parsed = JSON.parse(fs.readFileSync(filesJsonPath, 'utf8')) as unknown
+  if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+    return parsed
+  }
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    'files' in parsed &&
+    Array.isArray((parsed as { files: unknown }).files) &&
+    (parsed as { files: unknown[] }).files.every((item) => typeof item === 'string')
+  ) {
+    return (parsed as { files: string[] }).files
+  }
+  throw new Error(`Invalid --files-json format in ${filesJsonPath}: expected a JSON array of relative file paths`)
+}
+
 function printHelp(): void {
   console.log(`Usage: gkit-check [checks...] [options]
 
 Checks:
-  all             Run all governance checks (default)
-  scrollbar       Enforce root overflow lock and <AppScrollArea> usage
-  select-layout   Enforce explicit bounded layout on <AppSelect>
-  skeleton        Enforce shared <Skeleton data-slot="skeleton"> usage
-  ui              Enforce UI, a11y, control, and module hygiene rules
-  theme-tokens    Enforce light/dark tokens, accent presets, and var(--app-*) validity
-  a11y            Enforce TypeScript AST accessibility rules (button labels, nested interactive, clickable non-interactive, native title)
+  all                 Run all governance checks (default)
+  scrollbar           Enforce root overflow lock, logical overflow, and <AppScrollArea> usage
+  select-layout       Enforce explicit bounded layout on <AppSelect>
+  skeleton            Enforce shared <Skeleton data-slot="skeleton"> and optional deferred pending
+  ui                  Enforce UI, control, dialog, table, and module hygiene rules
+  theme-tokens        Enforce light/dark tokens, accent presets, var(--app-*) validity, and WCAG AA contrast
+  a11y                Enforce AST accessibility rules (button labels, nested interactive, clickable focusability, native title)
+  design-tokens       Enforce semantic tokens (no raw hex/color fns/Tailwind palette colors/100vh/magic z-index)
+  boundaries          Enforce declarative layer import rules, Tarjan SCC cycle detection, and generated-dir guards
+  file-size           Enforce physical line-count budgets with optional baseline/ratchet overrides
+  i18n                Enforce AST locale catalog parity, snapshot parity, and i18n source hygiene
+  performance-budget  Enforce Vite manifest gzip JS/CSS/async budgets and entry chunk hygiene
+  mock-exclusion      Forbid mock/fixture files and test imports in runtime src/ (and optional dist/)
+  interaction         Forbid CSS :active, Tailwind active:scale-*, and non-canonical press attributes
+  button-layout       Forbid accidental button stretching and enforce <AppRefreshActions> child hygiene
+  dialog-feedback     Enforce dialog error-state surfacing and form validation feedback visibility
 
 Options:
-  --root <dir>    Frontend project root (default: cwd)
-  --config <path> Path to JSON config file (default: <root>/gkit.checks.json if present)
-  --json          Output machine-readable JSON report
-  -h, --help      Show this help message`)
+  --root <dir>        Frontend project root (default: cwd)
+  --config <path>     Path to JSON config file (default: <root>/gkit.checks.json if present)
+  --files-json <path> Path to JSON array of relative file paths to scope checks to
+  --json              Output machine-readable JSON report
+  -h, --help          Show this help message`)
 }
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
@@ -109,48 +138,18 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     return 1
   }
 
-  const sharedExempt = config.exemptFiles ?? []
-  const results: Record<string, Array<{ rule: string; file: string; line?: number; message: string }>> = {}
-  let totalViolations = 0
-
-  for (const check of parsed.checks) {
-    if (check === 'scrollbar') {
-      results.scrollbar = runScrollbarGovernance(parsed.root, {
-        exemptFiles: [...sharedExempt, ...(config.scrollbar?.exemptFiles ?? [])],
-        ...config.scrollbar,
-      })
-    } else if (check === 'select-layout') {
-      results['select-layout'] = runSelectLayoutGovernance(parsed.root, {
-        exemptFiles: [...sharedExempt, ...(config.selectLayout?.exemptFiles ?? [])],
-        ...config.selectLayout,
-      })
-    } else if (check === 'skeleton') {
-      results.skeleton = checkSkeletonGovernance(parsed.root, {
-        requireLocalSkeletonFile: config.requireLocalSkeletonFile,
-        exemptFiles: [...sharedExempt, ...(config.skeleton?.exemptFiles ?? [])],
-        ...config.skeleton,
-      })
-    } else if (check === 'ui') {
-      results.ui = await runUiGovernance(parsed.root, {
-        allowInputTypes: config.allowInputTypes,
-        exemptColorDirs: config.exemptColorDirs,
-        exemptFiles: [...sharedExempt, ...(config.ui?.exemptFiles ?? [])],
-        ...config.ui,
-      })
-    } else if (check === 'theme-tokens') {
-      results['theme-tokens'] = checkThemeTokenGovernance(parsed.root, {
-        includeGKitBaseTokens: config.includeGKitBaseTokens,
-        exemptFiles: [...sharedExempt, ...(config.themeTokens?.exemptFiles ?? [])],
-        ...config.themeTokens,
-      })
-    } else if (check === 'a11y') {
-      results.a11y = checkA11yGovernance(parsed.root, {
-        exemptFiles: [...sharedExempt, ...(config.a11y?.exemptFiles ?? [])],
-        ...config.a11y,
-      })
+  if (parsed.filesJsonPath) {
+    try {
+      const scopedFiles = loadFilesJson(parsed.filesJsonPath)
+      config = { ...config, files: scopedFiles }
+    } catch (err) {
+      console.error(`✗ Failed to load --files-json: ${(err as Error).message}`)
+      return 1
     }
-    totalViolations += results[check]?.length ?? 0
   }
+
+  const results = await runSelectedGovernanceChecks(parsed.root, parsed.checks, config)
+  const totalViolations = parsed.checks.reduce((sum, check) => sum + (results[check]?.length ?? 0), 0)
 
   if (parsed.json) {
     console.log(JSON.stringify({ root: parsed.root, totalViolations, results }, null, 2))
@@ -173,10 +172,18 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   return totalViolations === 0 ? 0 : 1
 }
 
+export function resolveEntrypointRealpath(targetPath: string): string {
+  try {
+    return fs.realpathSync(targetPath)
+  } catch {
+    return path.resolve(targetPath)
+  }
+}
+
 const isMain =
   typeof process !== 'undefined' &&
   Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  resolveEntrypointRealpath(process.argv[1]) === resolveEntrypointRealpath(fileURLToPath(import.meta.url))
 
 if (isMain) {
   runCli()

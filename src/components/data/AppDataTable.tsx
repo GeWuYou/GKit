@@ -1,18 +1,29 @@
-import { Fragment, createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, RotateCw } from 'lucide-react'
+import {
+  Fragment,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppCheckbox } from '../ui/AppCheckbox.js'
 import { AppPagination } from '../ui/AppPagination.js'
 import { AppScrollArea } from '../ui/AppScrollArea.js'
-import { Button } from '../ui/Button.js'
-import { EmptyState, Skeleton } from '../ui/Controls.js'
 import { DataTableHeader, type AppDataTableSort } from './DataTableHeader.js'
+import { DataTableStatus } from './DataTableStatus.js'
 import {
   toKeySet,
   useDataTableSelection,
   type AppDataTableSelection,
   type DataTableRowKey,
+  type DataTableSelectionController,
 } from './useDataTableSelection.js'
 import type { DataTableColumn, TableColumnSettingsController } from './useTableColumnSettings.js'
 
@@ -29,6 +40,14 @@ export const AppDataTableDisplayContext = createContext<AppDataTableDisplayConte
 
 export function useAppDataTableCompact(): boolean {
   return useContext(AppDataTableDisplayContext).compact
+}
+
+export interface MobileCardRenderContext<T> {
+  key: DataTableRowKey
+  selection: DataTableSelectionController<T> | null
+  checked: boolean
+  checkable: boolean
+  toggleSelected: (nextChecked?: boolean, shiftKey?: boolean) => void
 }
 
 export interface AppDataTablePagination {
@@ -66,10 +85,12 @@ export interface AppDataTableProps<T> {
   columnSettings?: TableColumnSettingsController<T>
   rows: readonly T[]
   rowKey: (row: T, index: number) => DataTableRowKey
-  renderMobileCard: (row: T, index: number) => ReactNode
+  renderMobileCard: (row: T, index: number, ctx: MobileCardRenderContext<T>) => ReactNode
   mobileCardsTestId: string
-  /** Viewport breakpoint switching from mobile cards to desktop table. Defaults to 'lg'. */
+  /** Container/viewport breakpoint switching from mobile cards to desktop table. Defaults to `'lg'`. */
   responsiveBreakpoint?: 'md' | 'lg'
+  /** Force `'table'` or `'cards'`, or let container width / media query decide (`'auto'`, default). */
+  viewMode?: 'auto' | 'table' | 'cards'
   mobileGridClassName?: string
   loading?: boolean
   /** Raw pending flag (e.g. before useDeferredPending) that suppresses empty-state flashes while initial data loads. */
@@ -94,6 +115,16 @@ export interface AppDataTableProps<T> {
   tableClassName?: string
 }
 
+const INTERACTIVE_CHILD_SELECTOR =
+  'button, a[href], input, textarea, select, label, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"], [contenteditable="true"], [data-row-click-ignore="true"]'
+
+function isInteractiveDescendant(event: MouseEvent<HTMLTableRowElement>): boolean {
+  const target = event.target
+  if (!(target instanceof Element)) return false
+  const interactive = target.closest(INTERACTIVE_CHILD_SELECTOR)
+  return Boolean(interactive && interactive !== event.currentTarget && event.currentTarget.contains(interactive))
+}
+
 function normalizeDataAttributes(attrs?: RowDataAttributes): Record<string, string> {
   if (!attrs) return {}
   const normalized: Record<string, string> = {}
@@ -113,6 +144,7 @@ export function AppDataTable<T>({
   renderMobileCard,
   mobileCardsTestId,
   responsiveBreakpoint = 'lg',
+  viewMode = 'auto',
   mobileGridClassName,
   loading = false,
   pending = false,
@@ -135,6 +167,39 @@ export function AppDataTable<T>({
 }: AppDataTableProps<T>) {
   const { messages } = useWorkbenchUi()
   const t = messages.dataTable
+
+  const breakpointPx = responsiveBreakpoint === 'md' ? 768 : 1024
+  const isWideViewport = useMediaQuery(`(min-width: ${breakpointPx}px)`, true)
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null)
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!containerEl || viewMode !== 'auto') return
+    const readWidth = (entry?: ResizeObserverEntry) => {
+      const w =
+        entry?.borderBoxSize?.[0]?.inlineSize ??
+        entry?.contentRect?.width ??
+        containerEl.clientWidth ??
+        containerEl.getBoundingClientRect().width
+      if (typeof w === 'number' && w > 0) {
+        setMeasuredWidth(w)
+      }
+    }
+    readWidth()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver((entries) => readWidth(entries[0]))
+    observer.observe(containerEl)
+    return () => observer.disconnect()
+  }, [containerEl, viewMode])
+
+  const renderAsCards =
+    viewMode === 'cards'
+      ? true
+      : viewMode === 'table'
+        ? false
+        : measuredWidth !== null
+          ? measuredWidth < breakpointPx
+          : !isWideViewport
 
   const activeColumns = columnSettings ? columnSettings.visibleColumns : columns
 
@@ -175,8 +240,6 @@ export function AppDataTable<T>({
     [expandable],
   )
 
-  const mobileVisibilityClass = responsiveBreakpoint === 'md' ? 'md:hidden' : 'lg:hidden'
-  const desktopVisibilityClass = responsiveBreakpoint === 'md' ? 'hidden md:block' : 'hidden lg:block'
   const selectAllLabel = selection?.selectAllLabel ?? t.selectAll
   const hasLeadingCol = Boolean(selectionCtrl || expandable)
   const totalCols = activeColumns.length + (selectionCtrl ? 1 : 0) + (expandable ? 1 : 0)
@@ -184,91 +247,78 @@ export function AppDataTable<T>({
   const alignClass = (align?: 'left' | 'right' | 'center') =>
     align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
 
-  return (
-    <>
-      {loading ? (
-        <div className="p-4 sm:p-5 space-y-3 min-h-[var(--app-list-status-min-h)]">
-          {Array.from({ length: loadingRows }).map((_, idx) => (
-            <Skeleton key={idx} className="h-11 w-full" />
-          ))}
-        </div>
-      ) : pending && displayedRows.length === 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="data-table-pending"
-          className="p-4 sm:p-5 min-h-[var(--app-list-status-min-h)]"
-        >
-          <span className="sr-only">{messages.common.loading}</span>
-        </div>
-      ) : error ? (
-        <div
-          role="alert"
-          className="p-6 min-h-[var(--app-list-status-min-h)] flex flex-col items-center justify-center text-center gap-3"
-        >
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--app-danger-border)] bg-[var(--app-danger-soft)] text-[var(--app-danger)]">
-            <AlertTriangle className="h-5 w-5" />
-          </span>
-          <div className="text-sm text-[var(--app-fg)]">
-            {typeof error === 'string' ? error || t.errorTitle : error}
-          </div>
-          {onRetry && (
-            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>{t.retry}</span>
-            </Button>
-          )}
-        </div>
-      ) : displayedRows.length === 0 ? (
-        <div className="p-5 sm:p-6 min-h-[var(--app-list-status-min-h)] flex items-center justify-center">
-          <div className="w-full">{empty ?? <EmptyState title={t.emptyTitle} />}</div>
-        </div>
-      ) : (
-        <>
-          <AppDataTableDisplayContext.Provider value={COMPACT_DISPLAY_CONTEXT}>
-            {selectionCtrl && (
-              <div
-                data-testid={`${mobileCardsTestId}-select-all`}
-                className={cn(
-                  mobileVisibilityClass,
-                  'flex items-center justify-between gap-2 px-3.5 pt-3 pb-1.5 border-b border-[var(--app-border)]/60 text-xs text-[var(--app-fg-muted)]',
-                )}
-              >
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <AppCheckbox
-                    checked={selectionCtrl.allChecked}
-                    indeterminate={selectionCtrl.indeterminate}
-                    disabled={!selectionCtrl.canToggleAll}
-                    ariaLabel={selectAllLabel}
-                    onCheckedChange={(checked) => selectionCtrl.toggleAll(checked)}
-                  />
-                  <span className="font-medium text-[var(--app-fg)]">{selectAllLabel}</span>
-                </label>
-                {selectionCtrl.totalSelectedCount > 0 && (
-                  <span className="tabular-nums font-semibold text-[var(--app-primary-text)]">
-                    {selectionCtrl.totalSelectedCount}
-                  </span>
-                )}
-              </div>
-            )}
-            <div
-              className={cn(
-                mobileVisibilityClass,
-                mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3',
-                fetching && 'opacity-65 transition-opacity',
-              )}
-              data-testid={mobileCardsTestId}
-            >
-              {displayedRows.map((row, index) => (
-                <div key={rowKey(row, index)}>{renderMobileCard(row, index)}</div>
-              ))}
-            </div>
-          </AppDataTableDisplayContext.Provider>
+  const showStatus = loading || (pending && displayedRows.length === 0) || Boolean(error) || displayedRows.length === 0
 
+  return (
+    <div ref={setContainerEl} className="min-w-0 w-full">
+      {showStatus ? (
+        <DataTableStatus
+          loading={loading}
+          pending={pending}
+          loadingRows={loadingRows}
+          error={error}
+          onRetry={onRetry}
+          empty={empty}
+          rowCount={displayedRows.length}
+          loadingLabel={messages.common.loading}
+          errorTitle={t.errorTitle}
+          retryLabel={t.retry}
+          emptyTitle={t.emptyTitle}
+        />
+      ) : renderAsCards ? (
+        <AppDataTableDisplayContext.Provider value={COMPACT_DISPLAY_CONTEXT}>
+          {selectionCtrl && (
+            <div
+              data-testid={`${mobileCardsTestId}-select-all`}
+              className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-1.5 border-b border-[var(--app-border)]/60 text-xs text-[var(--app-fg-muted)]"
+            >
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <AppCheckbox
+                  checked={selectionCtrl.allChecked}
+                  indeterminate={selectionCtrl.indeterminate}
+                  disabled={!selectionCtrl.canToggleAll}
+                  ariaLabel={selectAllLabel}
+                  onCheckedChange={(checked) => selectionCtrl.toggleAll(checked)}
+                />
+                <span className="font-medium text-[var(--app-fg)]">{selectAllLabel}</span>
+              </label>
+              {selectionCtrl.totalSelectedCount > 0 && (
+                <span className="tabular-nums font-semibold text-[var(--app-primary-text)]">
+                  {selectionCtrl.totalSelectedCount}
+                </span>
+              )}
+            </div>
+          )}
+          <div
+            className={cn(
+              mobileGridClassName ?? 'p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3',
+              fetching && 'opacity-65 transition-opacity',
+            )}
+            data-testid={mobileCardsTestId}
+          >
+            {displayedRows.map((row, index) => {
+              const key = rowKey(row, index)
+              const checked = selectionCtrl ? selectionCtrl.isRowChecked(key) : false
+              const checkable = selectionCtrl ? selectionCtrl.isRowCheckable(index) : true
+              const ctx: MobileCardRenderContext<T> = {
+                key,
+                selection: selectionCtrl,
+                checked,
+                checkable,
+                toggleSelected: (nextChecked, shiftKey) => {
+                  selectionCtrl?.toggleRow(index, nextChecked ?? !checked, shiftKey)
+                },
+              }
+              return <div key={key}>{renderMobileCard(row, index, ctx)}</div>
+            })}
+          </div>
+        </AppDataTableDisplayContext.Provider>
+      ) : (
+        <AppDataTableDisplayContext.Provider value={DEFAULT_DISPLAY_CONTEXT}>
           <AppScrollArea
             orientation="horizontal"
             viewportTabIndex={0}
-            className={cn(desktopVisibilityClass, 'w-full')}
+            className="w-full"
             viewportClassName="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]"
           >
             <table className={cn('w-full text-left text-sm', tableClassName)}>
@@ -306,7 +356,14 @@ export function AppDataTable<T>({
                         aria-selected={selectionCtrl ? checked : undefined}
                         data-selected={selected ? 'true' : undefined}
                         data-active={active ? 'true' : undefined}
-                        onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
+                        onClick={
+                          onRowClick
+                            ? (event) => {
+                                if (isInteractiveDescendant(event)) return
+                                onRowClick(row, rowIndex)
+                              }
+                            : undefined
+                        }
                         onKeyDown={
                           onRowClick
                             ? (e) => {
@@ -414,7 +471,7 @@ export function AppDataTable<T>({
               </tbody>
             </table>
           </AppScrollArea>
-        </>
+        </AppDataTableDisplayContext.Provider>
       )}
 
       {pagination && (
@@ -434,6 +491,6 @@ export function AppDataTable<T>({
           onPageSizeChange={pagination.onPageSizeChange}
         />
       )}
-    </>
+    </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent } from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 import { Check, Copy } from 'lucide-react'
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback.js'
@@ -33,12 +33,16 @@ export function AppIdentifier({ value, label, head = 8, tail = 6, className }: A
 
   const [open, setOpen] = useState(false)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const hintId = useId()
   const rootRef = useRef<HTMLSpanElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const valueRef = useRef(value)
-  valueRef.current = value
+
+  useEffect(() => {
+    valueRef.current = value
+  }, [value])
 
   const { copiedKey, copy, reset } = useCopyWithFeedback()
 
@@ -125,7 +129,7 @@ export function AppIdentifier({ value, label, head = 8, tail = 6, className }: A
             type="button"
             className="inline-flex max-w-full min-w-0 items-center rounded-md px-1.5 py-0.5 text-left font-mono text-xs text-[var(--app-fg)] underline decoration-dotted decoration-[var(--app-border-strong)] underline-offset-4 transition-colors hover:bg-[var(--app-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] cursor-pointer"
             aria-label={`${label}: ${value}`}
-            aria-description={t.view}
+            aria-describedby={hintId}
             aria-haspopup="dialog"
             aria-expanded={open}
             onMouseEnter={handleMouseEnter}
@@ -140,6 +144,9 @@ export function AppIdentifier({ value, label, head = 8, tail = 6, className }: A
             <code className="block min-w-0 max-w-full truncate font-mono">{abbreviated}</code>
           </button>
         </PopoverPrimitive.Trigger>
+        <span id={hintId} className="sr-only">
+          {t.view}
+        </span>
         <PopoverPrimitive.Portal>
           <PopoverPrimitive.Content
             ref={contentRef}
@@ -152,7 +159,7 @@ export function AppIdentifier({ value, label, head = 8, tail = 6, className }: A
             onMouseLeave={handleMouseLeave}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            className="z-50 w-72 max-w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-3 text-xs text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion"
+            className="z-[var(--app-z-popover)] w-72 max-w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-3 text-xs text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion"
           >
             <div className="grid gap-2 min-w-0">
               <span className="text-[11px] font-medium text-[var(--app-fg-muted)]">{label}</span>

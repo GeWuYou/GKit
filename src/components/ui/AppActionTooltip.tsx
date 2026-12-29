@@ -36,7 +36,8 @@ function matchesFocusVisible(el: Element): boolean {
 }
 
 /**
- * Pointer-aware accessible tooltip built on Radix Tooltip.
+ * Pointer-aware accessible tooltip built on Radix Tooltip (relies on the single root
+ * `<TooltipProvider>` mounted by `<WorkbenchUiProvider>`).
  * Opens only on mouse hover (ignoring touch compatibility hover) or keyboard `:focus-visible`,
  * and dismisses immediately on pointerdown, click, Escape, scroll, or expanded trigger state.
  */
@@ -83,18 +84,12 @@ export function AppActionTooltip({
   useEffect(() => {
     if (!open && !pending) return
 
-    const handleGlobalPointerDown = () => {
-      dismiss()
-    }
-    const handleGlobalScroll = () => {
-      dismiss()
-    }
+    const handleGlobalPointerDown = () => dismiss()
+    const handleGlobalScroll = () => dismiss()
     const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') dismiss()
     }
-    const handleWindowBlur = () => {
-      dismiss()
-    }
+    const handleWindowBlur = () => dismiss()
 
     document.addEventListener('pointerdown', handleGlobalPointerDown, true)
     document.addEventListener('scroll', handleGlobalScroll, true)
@@ -213,35 +208,33 @@ export function AppActionTooltip({
   const isVisible = open && !disabled && hasContent
 
   return (
-    <TooltipPrimitive.Provider delayDuration={delayMs}>
-      <TooltipPrimitive.Root open={isVisible} onOpenChange={handleOpenChange} delayDuration={delayMs}>
-        <TooltipPrimitive.Trigger
-          asChild
-          onPointerEnter={handlePointerEnter}
-          onPointerLeave={handlePointerLeave}
-          onPointerDown={handlePointerDown}
-          onClick={handleClick}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
+    <TooltipPrimitive.Root open={isVisible} onOpenChange={handleOpenChange} delayDuration={delayMs}>
+      <TooltipPrimitive.Trigger
+        asChild
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
+        onPointerDown={handlePointerDown}
+        onClick={handleClick}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+      >
+        {children}
+      </TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          side={side}
+          sideOffset={8}
+          onPointerEnter={handleContentPointerEnter}
+          onPointerLeave={handleContentPointerLeave}
+          className={cn(
+            'z-[var(--app-z-tooltip)] max-w-xs rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-raised)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] app-popover-motion',
+            className,
+          )}
         >
-          {children}
-        </TooltipPrimitive.Trigger>
-        <TooltipPrimitive.Portal>
-          <TooltipPrimitive.Content
-            side={side}
-            sideOffset={8}
-            onPointerEnter={handleContentPointerEnter}
-            onPointerLeave={handleContentPointerLeave}
-            className={cn(
-              'z-50 max-w-xs rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-raised)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] app-popover-motion',
-              className,
-            )}
-          >
-            {content}
-          </TooltipPrimitive.Content>
-        </TooltipPrimitive.Portal>
-      </TooltipPrimitive.Root>
-    </TooltipPrimitive.Provider>
+          {content}
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
   )
 }

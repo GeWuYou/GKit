@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
+@import '../src/styles/tokens.css';
+@import '../src/styles/styles.css';
+@source '../src';
+@source '../stories';
+
+/* Allow Storybook canvas scrolling while preserving GKit root tokens & layers */
+html,
+body,
+#storybook-root {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+}

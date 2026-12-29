@@ -84,7 +84,7 @@ describe('GKit v0.5.0 Gold Shimmer, AppStatCard, AppStageProgress, and Sticky Di
       'utf8',
     )
     expect(
-      checkA11yFile(statCardSrc, 'src/components/ui/AppStatCard.tsx', { forbidNestedTooltipProvider: true }),
+      checkA11yFile('src/components/ui/AppStatCard.tsx', statCardSrc, { forbidNestedTooltipProvider: true }),
     ).toEqual([])
   })
 

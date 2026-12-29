@@ -1,5 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
+import { createTsSourceFile, getStaticStringLiteral, lineOfNode } from './astUtils.js'
+import {
+  collectScopedFiles,
+  isExemptPath,
+  normalizeRelPath,
+  stripJsAndCssComments,
+  type ScopedCheckOptions,
+} from './shared.js'
 
 export interface ScrollbarViolation {
   rule: 'root-viewport-lock' | 'no-raw-overflow-scroll' | 'no-native-scrollbar-css' | 'no-window-scroll-api'
@@ -8,54 +17,28 @@ export interface ScrollbarViolation {
   message: string
 }
 
-export interface ScrollbarGovernanceOptions {
+export interface ScrollbarGovernanceOptions extends ScopedCheckOptions {
   /** Path relative to frontendRoot for root CSS file. Defaults to `'src/index.css'`. */
   indexCssPath?: string
   /** Whether to require root viewport overflow lock in indexCssPath. Defaults to `true`. */
   requireRootViewportLock?: boolean
-  /** Relative file paths (or suffixes) exempt from scrollbar source scanning. */
-  exemptFiles?: readonly string[]
   /** Directory names to skip during scanning. */
   skipDirs?: readonly string[]
 }
 
-const DEFAULT_SKIP_DIRS = ['node_modules', 'dist', 'generated']
 const DEFAULT_EXEMPT_SUFFIXES = ['components/ui/scroll-area.tsx', 'components/ui/AppScrollArea.tsx']
+const INLINE_OVERFLOW_STYLE_KEYS = new Set(['overflow', 'overflowX', 'overflowY', 'overflowInline', 'overflowBlock'])
 
-function walkFiles(dir: string, skipDirs: ReadonlySet<string>, out: string[] = []): string[] {
-  if (!fs.existsSync(dir)) return out
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (skipDirs.has(entry.name)) continue
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      walkFiles(full, skipDirs, out)
-    } else if (/\.(ts|tsx|css)$/.test(entry.name) && !/\.(test|spec)\.(ts|tsx)$/.test(entry.name)) {
-      out.push(full)
-    }
-  }
-  return out.sort()
-}
-
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:])\/\/.*$/gm, '$1')
-}
-
-function isExempt(normalizedPath: string, exemptFiles: readonly string[]): boolean {
+function isScrollbarExempt(normalizedPath: string, exemptFiles: readonly string[]): boolean {
   for (const suffix of DEFAULT_EXEMPT_SUFFIXES) {
     if (normalizedPath.endsWith(suffix)) return true
   }
-  for (const entry of exemptFiles) {
-    const clean = entry.replace(/\\/g, '/')
-    if (normalizedPath === clean || normalizedPath.endsWith(`/${clean}`) || normalizedPath.endsWith(clean)) {
-      return true
-    }
-  }
-  return false
+  return isExemptPath(normalizedPath, exemptFiles)
 }
 
 export function auditIndexCssRootLock(css: string, fileLabel = 'src/index.css'): ScrollbarViolation[] {
   const violations: ScrollbarViolation[] = []
-  const cleaned = stripComments(css)
+  const cleaned = stripJsAndCssComments(css)
 
   const hasExplicitLock = (() => {
     const rootRuleMatch = cleaned.match(/html\s*,\s*body\s*,\s*#root\s*\{([^}]*)\}/m)
@@ -97,23 +80,70 @@ export function auditIndexCssRootLock(css: string, fileLabel = 'src/index.css'):
   return violations
 }
 
+function inspectReactInlineOverflowStyles(content: string, normalized: string, violations: ScrollbarViolation[]): void {
+  const sf = createTsSourceFile(normalized, content)
+
+  function checkStyleObject(obj: ts.ObjectLiteralExpression) {
+    for (const prop of obj.properties) {
+      if (!ts.isPropertyAssignment(prop)) continue
+      const key =
+        ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNoSubstitutionTemplateLiteral(prop.name)
+          ? prop.name.text
+          : null
+      if (!key || !INLINE_OVERFLOW_STYLE_KEYS.has(key)) continue
+      const val = getStaticStringLiteral(prop.initializer)
+      if (!val) continue
+      const tokens = val.trim().toLowerCase().split(/\s+/)
+      if (tokens.some((tok) => tok === 'auto' || tok === 'scroll')) {
+        violations.push({
+          rule: 'no-raw-overflow-scroll',
+          file: normalized,
+          line: lineOfNode(sf, prop),
+          message: `Inline style "${key}: '${val}'" is forbidden; use <AppScrollArea> instead.`,
+        })
+      }
+    }
+  }
+
+  function visit(node: ts.Node) {
+    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === 'style') {
+      if (node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+        let expr = node.initializer.expression
+        while (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+          expr = expr.expression
+        }
+        if (ts.isObjectLiteralExpression(expr)) {
+          checkStyleObject(expr)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sf)
+}
+
 export function auditScrollbarSource(
   content: string,
   relPath: string,
   options: Pick<ScrollbarGovernanceOptions, 'exemptFiles'> = {},
 ): ScrollbarViolation[] {
-  const normalized = relPath.replace(/\\/g, '/')
-  if (isExempt(normalized, options.exemptFiles ?? [])) {
+  const normalized = normalizeRelPath(relPath)
+  if (isScrollbarExempt(normalized, options.exemptFiles ?? [])) {
     return []
   }
 
   const violations: ScrollbarViolation[] = []
-  const cleaned = stripComments(content)
+  const cleaned = stripJsAndCssComments(content)
   const lines = cleaned.split('\n')
+  const isCss = /\.css$/.test(normalized)
 
   lines.forEach((line, idx) => {
     const lineNo = idx + 1
-    if (/(?:^|[\s"'`:])overflow(?:-[xy])?-(auto|scroll)\b/.test(line)) {
+    if (
+      /(?:^|[\s"'`:])overflow(?:-[xy]|-inline|-block)?-(auto|scroll)\b/.test(line) ||
+      /\[overflow(?:-[xy]|-inline|-block)?\s*:\s*(auto|scroll)\]/.test(line)
+    ) {
       violations.push({
         rule: 'no-raw-overflow-scroll',
         file: normalized,
@@ -121,13 +151,17 @@ export function auditScrollbarSource(
         message: 'Raw Tailwind overflow auto/scroll class is forbidden; use <AppScrollArea>.',
       })
     }
-    if (/overflow(?:-[xy])?\s*:\s*(auto|scroll)\b/.test(line) && /\.css$/.test(normalized)) {
-      violations.push({
-        rule: 'no-raw-overflow-scroll',
-        file: normalized,
-        line: lineNo,
-        message: 'Raw CSS overflow auto/scroll is forbidden; use <AppScrollArea>.',
-      })
+    if (isCss) {
+      const cssOverflowRe = /\b(overflow(?:-[xy]|-inline|-block)?)\s*:\s*(auto|scroll)\b/g
+      let cm: RegExpExecArray | null
+      while ((cm = cssOverflowRe.exec(line)) !== null) {
+        violations.push({
+          rule: 'no-raw-overflow-scroll',
+          file: normalized,
+          line: lineNo,
+          message: `Raw CSS "${cm[1]}: ${cm[2]}" is forbidden; use <AppScrollArea>.`,
+        })
+      }
     }
     if (/\bapp-scroll\b|\[scrollbar-[^\]]+\]|::-webkit-scrollbar/.test(line)) {
       violations.push({
@@ -151,6 +185,10 @@ export function auditScrollbarSource(
     }
   })
 
+  if (/\.(ts|tsx)$/.test(normalized)) {
+    inspectReactInlineOverflowStyles(content, normalized, violations)
+  }
+
   return violations
 }
 
@@ -158,14 +196,12 @@ export function runScrollbarGovernance(
   frontendRoot: string,
   options: ScrollbarGovernanceOptions = {},
 ): ScrollbarViolation[] {
-  const srcDir = path.join(frontendRoot, 'src')
-  const indexRel = (options.indexCssPath ?? 'src/index.css').replace(/\\/g, '/')
+  const indexRel = normalizeRelPath(options.indexCssPath ?? 'src/index.css')
   const indexCssPath = path.join(frontendRoot, indexRel)
   const requireLock = options.requireRootViewportLock ?? true
-  const skipDirs = new Set([...DEFAULT_SKIP_DIRS, ...(options.skipDirs ?? [])])
   const violations: ScrollbarViolation[] = []
 
-  if (requireLock) {
+  if (requireLock && (!options.files || options.files.some((f) => normalizeRelPath(f) === indexRel))) {
     if (fs.existsSync(indexCssPath)) {
       violations.push(...auditIndexCssRootLock(fs.readFileSync(indexCssPath, 'utf8'), indexRel))
     } else {
@@ -178,8 +214,13 @@ export function runScrollbarGovernance(
     }
   }
 
-  for (const file of walkFiles(srcDir, skipDirs)) {
-    const rel = path.relative(frontendRoot, file).replace(/\\/g, '/')
+  const files = collectScopedFiles(frontendRoot, 'src', {
+    extensions: ['.ts', '.tsx', '.css'],
+    skipDirs: options.skipDirs,
+    files: options.files,
+  })
+  for (const file of files) {
+    const rel = normalizeRelPath(path.relative(frontendRoot, file))
     violations.push(...auditScrollbarSource(fs.readFileSync(file, 'utf8'), rel, options))
   }
   return violations

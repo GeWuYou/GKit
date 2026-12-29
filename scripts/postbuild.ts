@@ -8,6 +8,7 @@ const distDir = path.join(root, 'dist')
 const cssFiles: ReadonlyArray<readonly [string, string]> = [
   ['src/styles/tokens.css', 'dist/tokens.css'],
   ['src/styles/styles.css', 'dist/styles.css'],
+  ['src/styles/keyframes.css', 'dist/keyframes.css'],
 ]
 
 for (const [srcRel, dstRel] of cssFiles) {

@@ -42,7 +42,7 @@ function scrollRange(element: HTMLElement): { minimum: number; maximum: number; 
 }
 
 /**
- * Overflow-aware horizontal scroll container ported from Aruhaia's AppHorizontalScroll.
+ * Overflow-aware horizontal scroll container built on Radix ScrollArea.
  * Converts vertical wheel events into horizontal scroll, keeps active or focused items revealed,
  * and exposes `data-overflow-left` / `data-overflow-right` for bidirectional edge fades.
  */

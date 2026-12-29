@@ -19,7 +19,10 @@ export interface UsePageBoundsOptions {
  */
 export function usePageBounds({ page, pageSize, pagination, onPageChange }: UsePageBoundsOptions): void {
   const onPageChangeRef = useRef(onPageChange)
-  onPageChangeRef.current = onPageChange
+
+  useEffect(() => {
+    onPageChangeRef.current = onPageChange
+  }, [onPageChange])
 
   useEffect(() => {
     if (!pagination) return

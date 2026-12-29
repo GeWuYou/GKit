@@ -1,16 +1,26 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as csstree from 'css-tree'
+import { auditThemeContrast, DEFAULT_CONTRAST_AUDIT_PAIRS, type ContrastAuditPair } from '../theme/contrast.js'
+import { parseCssRules } from './cssTreeLoader.js'
+import { collectScopedFiles, isExemptPath, normalizeRelPath, type ScopedCheckOptions } from './shared.js'
+
+export type ThemeTokenRuleId =
+  | 'missing-required-token'
+  | 'chart-token-accent-override'
+  | 'non-accent-token-override'
+  | 'incomplete-accent-preset'
+  | 'undefined-token-reference'
+  | 'contrast-aa-violation'
 
 export interface ThemeTokenViolation {
-  rule:
-    'missing-required-token' | 'chart-token-accent-override' | 'incomplete-accent-preset' | 'undefined-token-reference'
+  rule: ThemeTokenRuleId
   file: string
+  line?: number
   message: string
 }
 
-export interface ThemeTokenGovernanceOptions {
+export interface ThemeTokenGovernanceOptions extends ScopedCheckOptions {
   /** Consumer tokens file path relative to frontendRoot. Defaults to `'src/styles/tokens.css'`. */
   tokensPath?: string
   /**
@@ -24,8 +34,15 @@ export interface ThemeTokenGovernanceOptions {
   extraRequiredTokens?: readonly string[]
   /** Non-default accent presets required to define all accent override tokens. Defaults to `['sakura', 'astral', 'emerald']`. */
   requiredAccents?: readonly string[]
-  /** Relative file paths (or suffixes) exempt from `var(--app-*)` scanning. */
-  exemptFiles?: readonly string[]
+  /**
+   * Token prefixes that must not be overridden inside `[data-accent=...]` selectors.
+   * Defaults to `['--app-chart-']` for backward compatibility.
+   */
+  nonAccentTokenPrefixes?: readonly string[]
+  /** Run WCAG AA contrast audit on resolved light & dark hex/rgb tokens. Defaults to `true`. */
+  checkContrast?: boolean
+  /** Custom contrast pairs to audit. Defaults to `DEFAULT_CONTRAST_AUDIT_PAIRS`. */
+  contrastPairs?: readonly ContrastAuditPair[]
 }
 
 export const REQUIRED_GKIT_LIGHT_AND_DARK_TOKENS = [
@@ -72,9 +89,13 @@ export const REQUIRED_ACCENT_OVERRIDE_TOKENS = [
 
 export const NON_DEFAULT_ACCENTS = ['sakura', 'astral', 'emerald'] as const
 
+const DEFAULT_NON_ACCENT_PREFIXES = ['--app-chart-'] as const
+
 interface ParsedTokenBuckets {
   lightRootVars: Set<string>
   darkRootVars: Set<string>
+  lightValues: Record<string, string>
+  darkValues: Record<string, string>
   allDefinedVars: Set<string>
   accentLightVars: Map<string, Set<string>>
   accentDarkVars: Map<string, Set<string>>
@@ -84,10 +105,31 @@ function createBuckets(): ParsedTokenBuckets {
   return {
     lightRootVars: new Set(),
     darkRootVars: new Set(),
+    lightValues: {},
+    darkValues: {},
     allDefinedVars: new Set(),
     accentLightVars: new Map(),
     accentDarkVars: new Map(),
   }
+}
+
+function resolveTokenValues(rawMap: Readonly<Record<string, string>>): Record<string, string> {
+  const resolved: Record<string, string> = {}
+  const resolveOne = (key: string, depth: number): string | undefined => {
+    if (depth > 8) return undefined
+    const val = rawMap[key]
+    if (!val) return undefined
+    const varRef = val.match(/^var\(\s*(--[a-zA-Z0-9-]+)\s*\)$/)
+    if (varRef) {
+      return resolveOne(varRef[1], depth + 1) ?? val
+    }
+    return val
+  }
+  for (const key of Object.keys(rawMap)) {
+    const v = resolveOne(key, 0)
+    if (v !== undefined) resolved[key] = v
+  }
+  return resolved
 }
 
 function parseTokensIntoBuckets(
@@ -95,58 +137,56 @@ function parseTokensIntoBuckets(
   fileLabel: string,
   buckets: ParsedTokenBuckets,
   violations: ThemeTokenViolation[],
+  nonAccentPrefixes: readonly string[],
 ): void {
-  const ast = csstree.parse(cssText, { filename: fileLabel })
+  const rules = parseCssRules(cssText, fileLabel)
 
-  csstree.walk(ast, {
-    visit: 'Rule',
-    enter(node) {
-      if (node.type !== 'Rule' || node.prelude.type !== 'SelectorList') return
-      const selectors = csstree
-        .generate(node.prelude)
-        .split(',')
-        .map((s) => s.trim())
+  for (const rule of rules) {
+    const customDecls = rule.declarations.filter((d) => d.property.startsWith('--'))
+    if (customDecls.length === 0) continue
 
-      const decls: string[] = []
-      csstree.walk(node.block, {
-        visit: 'Declaration',
-        enter(decl) {
-          if (decl.type === 'Declaration' && decl.property.startsWith('--')) {
-            decls.push(decl.property)
-            buckets.allDefinedVars.add(decl.property)
-          }
-        },
-      })
+    for (const decl of customDecls) {
+      buckets.allDefinedVars.add(decl.property)
+    }
 
-      for (const sel of selectors) {
-        if (sel === ':root') {
-          decls.forEach((d) => buckets.lightRootVars.add(d))
+    for (const sel of rule.selectors) {
+      if (sel === ':root') {
+        for (const decl of customDecls) {
+          buckets.lightRootVars.add(decl.property)
+          buckets.lightValues[decl.property] = decl.value
         }
-        if (sel === ":root[data-theme='dark']" || sel === ':root[data-theme="dark"]' || sel === ':root.dark') {
-          decls.forEach((d) => buckets.darkRootVars.add(d))
+      }
+      if (sel === ":root[data-theme='dark']" || sel === ':root[data-theme="dark"]' || sel === ':root.dark') {
+        for (const decl of customDecls) {
+          buckets.darkRootVars.add(decl.property)
+          buckets.darkValues[decl.property] = decl.value
         }
+      }
 
-        const accentMatch = sel.match(/\[data-accent=['"]?([a-z0-9-]+)['"]?\]/)
-        if (accentMatch) {
-          const accent = accentMatch[1]
-          const isDark = sel.includes("data-theme='dark'") || sel.includes('data-theme="dark"') || sel.includes('.dark')
-          const bucket = isDark ? buckets.accentDarkVars : buckets.accentLightVars
-          if (!bucket.has(accent)) bucket.set(accent, new Set())
-          const targetSet = bucket.get(accent)!
-          for (const d of decls) {
-            targetSet.add(d)
-            if (d.startsWith('--app-chart-')) {
-              violations.push({
-                rule: 'chart-token-accent-override',
-                file: fileLabel,
-                message: `Data-viz token "${d}" must never be overridden inside accent selector "${sel}"`,
-              })
-            }
+      const accentMatch = sel.match(/\[data-accent=['"]?([a-z0-9-]+)['"]?\]/)
+      if (accentMatch) {
+        const accent = accentMatch[1]
+        const isDark = sel.includes("data-theme='dark'") || sel.includes('data-theme="dark"') || sel.includes('.dark')
+        const bucket = isDark ? buckets.accentDarkVars : buckets.accentLightVars
+        if (!bucket.has(accent)) bucket.set(accent, new Set())
+        const targetSet = bucket.get(accent)!
+        for (const decl of customDecls) {
+          targetSet.add(decl.property)
+          const matchedPrefix = nonAccentPrefixes.find((prefix) => decl.property.startsWith(prefix))
+          if (matchedPrefix) {
+            const ruleId: ThemeTokenRuleId =
+              matchedPrefix === '--app-chart-' ? 'chart-token-accent-override' : 'non-accent-token-override'
+            violations.push({
+              rule: ruleId,
+              file: fileLabel,
+              line: decl.line,
+              message: `Non-accent token "${decl.property}" (prefix "${matchedPrefix}") must not be overridden inside accent selector "${sel}"`,
+            })
           }
         }
       }
-    },
-  })
+    }
+  }
 }
 
 export function resolveGKitBaseTokensPath(): string | null {
@@ -162,25 +202,21 @@ export function resolveGKitBaseTokensPath(): string | null {
   return null
 }
 
-function collectFiles(dir: string, exts: readonly string[]): string[] {
-  const out: string[] = []
-  if (!fs.existsSync(dir)) return out
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const abs = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      out.push(...collectFiles(abs, exts))
-    } else if (entry.isFile() && exts.some((ext) => entry.name.endsWith(ext))) {
-      out.push(abs)
-    }
+function auditModeContrast(
+  modeLabel: 'light' | 'dark',
+  tokens: Readonly<Record<string, string>>,
+  pairs: readonly ContrastAuditPair[],
+  fileLabel: string,
+  violations: ThemeTokenViolation[],
+): void {
+  const report = auditThemeContrast(tokens, pairs)
+  for (const fail of report.failures) {
+    violations.push({
+      rule: 'contrast-aa-violation',
+      file: fileLabel,
+      message: `${modeLabel} mode contrast failure for "${fail.name}" (${fail.foregroundToken} ${fail.foreground} on ${fail.backgroundToken} ${fail.background}): ratio ${fail.ratio.toFixed(2)}:1 < required ${fail.minRatio}:1`,
+    })
   }
-  return out.sort()
-}
-
-function isExempt(relPath: string, exemptFiles: readonly string[]): boolean {
-  return exemptFiles.some((entry) => {
-    const clean = entry.replace(/\\/g, '/')
-    return relPath === clean || relPath.endsWith(`/${clean}`) || relPath.endsWith(clean)
-  })
 }
 
 export function checkThemeTokenGovernance(
@@ -189,21 +225,29 @@ export function checkThemeTokenGovernance(
 ): ThemeTokenViolation[] {
   const violations: ThemeTokenViolation[] = []
   const includeGKitBaseTokens = options.includeGKitBaseTokens ?? true
-  const tokensRel = (options.tokensPath ?? 'src/styles/tokens.css').replace(/\\/g, '/')
+  const tokensRel = normalizeRelPath(options.tokensPath ?? 'src/styles/tokens.css')
   const tokensPath = path.join(frontendRoot, tokensRel)
+  const nonAccentPrefixes = options.nonAccentTokenPrefixes ?? DEFAULT_NON_ACCENT_PREFIXES
   const buckets = createBuckets()
 
   let parsedAny = false
   if (includeGKitBaseTokens) {
     const basePath = resolveGKitBaseTokensPath()
     if (basePath) {
-      parseTokensIntoBuckets(fs.readFileSync(basePath, 'utf8'), '@gewuyou/gkit-ui/tokens.css', buckets, violations)
+      parseTokensIntoBuckets(
+        fs.readFileSync(basePath, 'utf8'),
+        '@gewuyou/gkit-ui/tokens.css',
+        buckets,
+        violations,
+        nonAccentPrefixes,
+      )
       parsedAny = true
     }
   }
 
-  if (fs.existsSync(tokensPath)) {
-    parseTokensIntoBuckets(fs.readFileSync(tokensPath, 'utf8'), tokensRel, buckets, violations)
+  const hasConsumerTokens = fs.existsSync(tokensPath)
+  if (hasConsumerTokens) {
+    parseTokensIntoBuckets(fs.readFileSync(tokensPath, 'utf8'), tokensRel, buckets, violations, nonAccentPrefixes)
     parsedAny = true
   } else if (!parsedAny) {
     return [{ rule: 'missing-required-token', file: tokensRel, message: `Missing ${tokensRel}` }]
@@ -253,15 +297,26 @@ export function checkThemeTokenGovernance(
     }
   }
 
-  const srcDir = path.join(frontendRoot, 'src')
-  const files = collectFiles(srcDir, ['.ts', '.tsx', '.css'])
+  if (options.checkContrast ?? true) {
+    const pairs = options.contrastPairs ?? DEFAULT_CONTRAST_AUDIT_PAIRS
+    const contrastFile = hasConsumerTokens ? tokensRel : '@gewuyou/gkit-ui/tokens.css'
+    const resolvedLight = resolveTokenValues(buckets.lightValues)
+    const resolvedDark = resolveTokenValues({ ...buckets.lightValues, ...buckets.darkValues })
+    auditModeContrast('light', resolvedLight, pairs, contrastFile, violations)
+    auditModeContrast('dark', resolvedDark, pairs, contrastFile, violations)
+  }
+
+  const files = collectScopedFiles(frontendRoot, 'src', {
+    extensions: ['.ts', '.tsx', '.css'],
+    files: options.files,
+  })
   const refRe = /\bvar\(\s*(--app-[a-z0-9-]+)\b/g
   const runtimeGetRe = /getPropertyValue\(\s*['"](--app-[a-z0-9-]+)['"]\s*\)/g
   const exemptFiles = options.exemptFiles ?? []
 
   for (const abs of files) {
-    const rel = path.relative(frontendRoot, abs).split(path.sep).join('/')
-    if (/\.(test|spec)\.(ts|tsx)$/.test(rel) || isExempt(rel, exemptFiles)) continue
+    const rel = normalizeRelPath(path.relative(frontendRoot, abs))
+    if (isExemptPath(rel, exemptFiles)) continue
     const content = fs.readFileSync(abs, 'utf8')
     for (const re of [refRe, runtimeGetRe]) {
       re.lastIndex = 0

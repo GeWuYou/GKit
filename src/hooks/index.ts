@@ -16,6 +16,9 @@ export {
   CONTAINER_BREAKPOINTS,
   resolveContainerDensity,
   useContainerDensity,
+  useContainerDensityRef,
   useResponsiveSheetPlacement,
   type ContainerDensity,
+  type UseContainerDensityRefResult,
 } from './useContainerDensity.js'
+export { useLoadingRows, type UseLoadingRowsOptions } from './useLoadingRows.js'

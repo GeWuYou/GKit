@@ -7,6 +7,7 @@ export {
   type AppDataTablePagination,
   type AppDataTableProps,
   type AppDataTableSort,
+  type MobileCardRenderContext,
   type RowDataAttributes,
 } from './AppDataTable.js'
 export {
@@ -22,6 +23,7 @@ export {
   type BatchBarMenuAction,
   type BatchBarPrimaryAction,
 } from './AppFloatingBatchBar.js'
+export { AppFloatingBatchDock, type AppFloatingBatchDockProps } from './AppFloatingBatchDock.js'
 export { AppRowActions, type AppRowActionsProps, type RowActionItem } from './AppRowActions.js'
 export { AppItemActionsMenu, type AppItemActionsMenuProps, type ItemActionMenuItem } from './AppItemActionsMenu.js'
 export { AppRefreshActions, type AppRefreshActionsProps } from './AppRefreshActions.js'
@@ -42,3 +44,4 @@ export {
   type TableColumnSettingsController,
   type UseTableColumnSettingsOptions,
 } from './useTableColumnSettings.js'
+export { useLoadingRows, type UseLoadingRowsOptions } from '../../hooks/useLoadingRows.js'
