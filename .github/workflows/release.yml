@@ -63,6 +63,7 @@ jobs:
 
       - name: Run verification suite
         run: |
+          bun run check:license
           bun run typecheck
           bun run lint
           bun run format:check
