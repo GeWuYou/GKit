@@ -2,47 +2,31 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { createTsSourceFile } from './astUtils.js'
+import {
+  BUILT_IN_GLOBAL_ROOTS,
+  createScope,
+  dedupeChains,
+  extractChainsFromExpression,
+  getBindingPropertyName,
+  getStaticElementKey,
+  isCalleeOfCallExpression,
+  isStaticAccessNode,
+  lookupAlias,
+  recordCallReceiverChains,
+  recordChainSuffixes,
+  recordDynamicChainPrefixes,
+  registerBindingNameShadow,
+  registerStatementAliases,
+  registerVariableDeclarationAlias,
+  resolveChains,
+  unwrapExpr,
+  type AliasScope,
+  type ExtractedChain,
+} from './i18nUnusedAst.js'
 import { collectScopedFiles, isTestOrGeneratedFile, normalizeRelPath } from './shared.js'
 import type { I18nGovernanceOptions, I18nViolation, LocaleCatalogSpec } from './i18n.js'
 
 const DEFAULT_LOCALE_DIRS = ['src/locales/'] as const
-
-const BUILT_IN_GLOBAL_ROOTS = new Set([
-  'Array',
-  'Boolean',
-  'Buffer',
-  'Date',
-  'Error',
-  'Intl',
-  'JSON',
-  'Map',
-  'Math',
-  'Number',
-  'Object',
-  'Promise',
-  'Proxy',
-  'React',
-  'Reflect',
-  'RegExp',
-  'Set',
-  'String',
-  'Symbol',
-  'URL',
-  'WeakMap',
-  'WeakSet',
-  'console',
-  'document',
-  'fs',
-  'globalThis',
-  'history',
-  'localStorage',
-  'location',
-  'navigator',
-  'path',
-  'process',
-  'sessionStorage',
-  'window',
-])
 
 export function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val)
@@ -70,86 +54,6 @@ export interface CollectedI18nReferences {
   readonly prefixes: ReadonlySet<string>
 }
 
-interface ExtractedChain {
-  readonly rootId: string | null
-  readonly propSegments: readonly string[]
-}
-
-function unwrapExpr(expr: ts.Expression): ts.Expression {
-  let current = expr
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isTypeAssertionExpression(current)
-  ) {
-    current = current.expression
-  }
-  return current
-}
-
-function getStaticElementKey(node: ts.ElementAccessExpression): string | null {
-  const arg = unwrapExpr(node.argumentExpression)
-  if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
-    return arg.text
-  }
-  return null
-}
-
-function isStaticAccessNode(node: ts.Node): node is ts.PropertyAccessExpression | ts.ElementAccessExpression {
-  if (ts.isPropertyAccessExpression(node)) return true
-  if (ts.isElementAccessExpression(node)) return getStaticElementKey(node) !== null
-  return false
-}
-
-function extractAccessChain(raw: ts.Expression): ExtractedChain {
-  const segments: string[] = []
-  let current: ts.Expression = unwrapExpr(raw)
-
-  while (true) {
-    if (ts.isPropertyAccessExpression(current)) {
-      segments.push(current.name.text)
-      current = unwrapExpr(current.expression)
-    } else if (ts.isElementAccessExpression(current)) {
-      const staticKey = getStaticElementKey(current)
-      if (staticKey === null) break
-      segments.push(staticKey)
-      current = unwrapExpr(current.expression)
-    } else {
-      break
-    }
-  }
-
-  segments.reverse()
-  const rootId = ts.isIdentifier(current) ? current.text : null
-  return { rootId, propSegments: segments }
-}
-
-function recordChainSuffixes(chain: ExtractedChain, keys: Set<string>): void {
-  if (chain.propSegments.length === 0) return
-  if (chain.rootId && BUILT_IN_GLOBAL_ROOTS.has(chain.rootId)) return
-
-  const full = chain.rootId ? [chain.rootId, ...chain.propSegments] : [...chain.propSegments]
-  for (let i = 0; i < full.length; i += 1) {
-    // Do not emit a lone bare root identifier without any property segment
-    if (i === 0 && chain.rootId && full.length === 1) continue
-    keys.add(full.slice(i).join('.'))
-  }
-}
-
-function recordDynamicChainPrefixes(chain: ExtractedChain, prefixes: Set<string>): void {
-  if (chain.propSegments.length === 0) return
-  if (chain.rootId && BUILT_IN_GLOBAL_ROOTS.has(chain.rootId)) return
-
-  for (let i = 0; i < chain.propSegments.length; i += 1) {
-    const suffix = chain.propSegments.slice(i).join('.')
-    if (suffix.length > 0 && !/\s/.test(suffix)) {
-      prefixes.add(`${suffix}.`)
-    }
-  }
-}
-
 function collectObjectBindingPaths(
   pattern: ts.ObjectBindingPattern,
   baseChain: ExtractedChain,
@@ -158,15 +62,7 @@ function collectObjectBindingPaths(
   if (baseChain.rootId && BUILT_IN_GLOBAL_ROOTS.has(baseChain.rootId)) return
   for (const el of pattern.elements) {
     if (el.dotDotDotToken) continue
-    const propName = el.propertyName
-      ? ts.isIdentifier(el.propertyName) ||
-        ts.isStringLiteral(el.propertyName) ||
-        ts.isNoSubstitutionTemplateLiteral(el.propertyName)
-        ? el.propertyName.text
-        : null
-      : ts.isIdentifier(el.name)
-        ? el.name.text
-        : null
+    const propName = getBindingPropertyName(el)
     if (!propName) continue
 
     const nextChain: ExtractedChain = {
@@ -183,7 +79,8 @@ function collectObjectBindingPaths(
 
 /**
  * Extracts statically referenced i18n keys and dynamic key prefixes from a TypeScript/TSX source file
- * via TS AST (string literals, template heads, string-concat prefixes, dotted property chains, and destructuring).
+ * via TS AST (string literals, template heads, string-concat prefixes, dotted property chains,
+ * method-call receiver chains, intra-file sub-object aliases, and destructuring).
  */
 export function collectReferencedI18nKeys(
   relPath: string,
@@ -192,8 +89,53 @@ export function collectReferencedI18nKeys(
   prefixes: Set<string> = new Set(),
 ): CollectedI18nReferences {
   const sf = createTsSourceFile(relPath, content)
+  const rootScope = createScope(null)
+  registerStatementAliases(sf.statements, rootScope)
 
-  function visit(node: ts.Node) {
+  function visit(node: ts.Node, scope: AliasScope) {
+    if (ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)) {
+      const childScope = createScope(scope)
+      registerStatementAliases(node.statements, childScope)
+      ts.forEachChild(node, (child) => visit(child, childScope))
+      return
+    }
+
+    if (ts.isFunctionLike(node)) {
+      const fnScope = createScope(scope)
+      for (const param of node.parameters) {
+        if (ts.isIdentifier(param.name) && param.initializer) {
+          fnScope.bindings.set(param.name.text, {
+            chains: extractChainsFromExpression(param.initializer),
+            scope: fnScope,
+          })
+        } else {
+          registerBindingNameShadow(param.name, fnScope)
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, fnScope))
+      return
+    }
+
+    if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+      const loopScope = createScope(scope)
+      if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+        for (const decl of node.initializer.declarations) {
+          registerVariableDeclarationAlias(decl, loopScope)
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, loopScope))
+      return
+    }
+
+    if (ts.isCatchClause(node)) {
+      const catchScope = createScope(scope)
+      if (node.variableDeclaration) {
+        registerVariableDeclarationAlias(node.variableDeclaration, catchScope)
+      }
+      ts.forEachChild(node, (child) => visit(child, catchScope))
+      return
+    }
+
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       const parent = node.parent
       const isModuleSpecifier =
@@ -217,26 +159,48 @@ export function collectReferencedI18nKeys(
           prefixes.add(head)
         }
       }
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left)
+    ) {
+      const binding = lookupAlias(scope, node.left.text)
+      if (binding) {
+        const rhsChains = resolveChains(extractChainsFromExpression(node.right), scope)
+        if (rhsChains.length > 0) {
+          const merged = dedupeChains([...binding.chains, ...rhsChains])
+          binding.chains.length = 0
+          binding.chains.push(...merged)
+        }
+      }
     } else if (ts.isElementAccessExpression(node) && getStaticElementKey(node) === null) {
-      const baseChain = extractAccessChain(node.expression)
-      recordDynamicChainPrefixes(baseChain, prefixes)
+      const baseChains = resolveChains(extractChainsFromExpression(node.expression), scope)
+      for (const baseChain of baseChains) {
+        recordDynamicChainPrefixes(baseChain, prefixes)
+      }
     } else if (isStaticAccessNode(node)) {
       const parent = node.parent
-      const continuesChain = parent && isStaticAccessNode(parent) && parent.expression === node
+      const continuesChain = Boolean(parent && isStaticAccessNode(parent) && parent.expression === node)
       if (!continuesChain) {
-        recordChainSuffixes(extractAccessChain(node), keys)
+        const resolved = resolveChains(extractChainsFromExpression(node), scope)
+        for (const chain of resolved) {
+          recordChainSuffixes(chain, keys)
+        }
+        if (isCalleeOfCallExpression(node)) {
+          recordCallReceiverChains(node.expression, scope, keys)
+        }
       }
     } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
-      const init = unwrapExpr(node.initializer)
-      if (ts.isIdentifier(init) || isStaticAccessNode(init)) {
-        collectObjectBindingPaths(node.name, extractAccessChain(init), keys)
+      const baseChains = resolveChains(extractChainsFromExpression(node.initializer), scope)
+      for (const baseChain of baseChains) {
+        collectObjectBindingPaths(node.name, baseChain, keys)
       }
     }
 
-    ts.forEachChild(node, visit)
+    ts.forEachChild(node, (child) => visit(child, scope))
   }
 
-  visit(sf)
+  visit(sf, rootScope)
   return { keys, prefixes }
 }
 
