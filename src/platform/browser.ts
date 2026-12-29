@@ -109,3 +109,79 @@ export function downloadBlob(filename: string, blob: Blob): boolean {
 export function downloadText(filename: string, text: string): boolean {
   return downloadBlob(filename, new Blob([text], { type: 'text/plain;charset=utf-8' }))
 }
+
+interface FullscreenDocument extends Document {
+  readonly webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+
+interface FullscreenElement extends Element {
+  webkitRequestFullscreen?: () => Promise<void> | void
+}
+
+function resolveFullscreenDocument(el?: Element | null, doc?: Document): FullscreenDocument | undefined {
+  if (doc) return doc as FullscreenDocument
+  if (el?.ownerDocument) return el.ownerDocument as FullscreenDocument
+  if (typeof globalThis.document !== 'undefined') return globalThis.document as FullscreenDocument
+  return undefined
+}
+
+/**
+ * Reports whether the document (or a specific element when `el` is provided) is currently in fullscreen mode.
+ * Returns `false` safely when `el` is `null` or the Fullscreen API is unavailable.
+ */
+export function isFullscreen(el?: Element | null, doc?: Document): boolean {
+  if (el === null) return false
+  const targetDoc = resolveFullscreenDocument(el, doc)
+  if (!targetDoc) return false
+  const active = targetDoc.fullscreenElement ?? targetDoc.webkitFullscreenElement ?? null
+  if (!active) return false
+  return el === undefined ? true : active === el
+}
+
+/**
+ * Requests fullscreen mode for `el` (with Safari `webkitRequestFullscreen` fallback).
+ * Returns `true` on success, or `false` safely if unsupported, nullish, or rejected.
+ */
+export async function enterFullscreen(el: Element | null | undefined): Promise<boolean> {
+  if (!el) return false
+  const target = el as FullscreenElement
+  try {
+    if (typeof target.requestFullscreen === 'function') {
+      await target.requestFullscreen()
+      return true
+    }
+    if (typeof target.webkitRequestFullscreen === 'function') {
+      await target.webkitRequestFullscreen()
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Exits fullscreen mode on `doc` (defaults to `document`, with `webkitExitFullscreen` fallback).
+ * Returns `true` when fullscreen exit resolves, or `false` when inactive, unsupported, or rejected.
+ */
+export async function exitFullscreen(doc?: Document): Promise<boolean> {
+  const targetDoc = resolveFullscreenDocument(undefined, doc)
+  if (!targetDoc) return false
+  const hasStateProp = 'fullscreenElement' in targetDoc || 'webkitFullscreenElement' in targetDoc
+  const active = targetDoc.fullscreenElement ?? targetDoc.webkitFullscreenElement ?? null
+  if (hasStateProp && !active) return false
+  try {
+    if (typeof targetDoc.exitFullscreen === 'function') {
+      await targetDoc.exitFullscreen()
+      return true
+    }
+    if (typeof targetDoc.webkitExitFullscreen === 'function') {
+      await targetDoc.webkitExitFullscreen()
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}

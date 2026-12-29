@@ -1,4 +1,4 @@
-import type { WorkbenchUiMessages } from './messages.js'
+import type { WorkbenchUiMessages } from './messageTypes.js'
 
 export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
   common: {
@@ -43,6 +43,9 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     action: '刷新',
     pending: '正在刷新...',
     degraded: '当前显示缓存数据，刷新失败',
+    autoRefresh: '自动刷新',
+    autoRefreshOff: '关闭',
+    autoRefreshEvery: '每 {interval}',
   },
   pagination: {
     navLabel: '分页导航',
@@ -245,6 +248,8 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
     retry: '重试',
     clearCompleted: '清除已完成',
     logs: '日志',
+    jumpToLatest: '跳到最新',
+    newLogsAvailable: '有新的日志输出',
   },
   workbench: {
     toggleLeftRail: '切换左侧栏',
@@ -272,5 +277,79 @@ export const DEFAULT_ZH_CN_MESSAGES: WorkbenchUiMessages = {
   },
   scrubber: {
     ariaLabel: '数值',
+  },
+  notifications: {
+    title: '通知中心',
+    triggerLabel: '通知',
+    triggerUnreadLabel: '通知（{count} 条未读）',
+    unreadOnly: '仅看未读',
+    markRead: '标为已读',
+    markAllRead: '全部标为已读',
+    emptyTitle: '暂无通知',
+    emptyUnreadTitle: '暂无未读通知',
+    groupToday: '今天',
+    groupYesterday: '昨天',
+    groupEarlier: '更早',
+  },
+  editor: {
+    codeAriaLabel: '代码编辑器',
+    diagnosticsSummary: '{errors} 个错误，{warnings} 条警告',
+    noDiagnostics: '无问题',
+    lineNumber: '第 {line} 行',
+    diffBefore: '修改前',
+    diffAfter: '修改后',
+    diffUnified: '统一视图',
+    diffSplit: '分栏对比',
+    diffAdded: '+{count} 行新增',
+    diffRemoved: '-{count} 行删除',
+    diffUnchanged: '{count} 行未变',
+    diffNoChanges: '无差异',
+    diffCollapsed: '已折叠 {count} 行未变更内容',
+  },
+  keyValue: {
+    keyLabel: '键',
+    valueLabel: '值',
+    keyPlaceholder: '输入键名...',
+    valuePlaceholder: '输入键值...',
+    addEntry: '添加条目',
+    removeEntry: '删除条目',
+    empty: '暂无配置条目',
+    duplicateKey: '键 "{key}" 已存在',
+    emptyKey: '键名不能为空',
+  },
+  schemaForm: {
+    requiredField: '此项为必填项',
+    invalidNumber: '请输入有效数字',
+    invalidInteger: '请输入整数',
+    minValue: '不能小于 {min}',
+    maxValue: '不能大于 {max}',
+    addItem: '添加项',
+    removeItem: '移除项',
+  },
+  tree: {
+    ariaLabel: '树形视图',
+    searchPlaceholder: '筛选节点...',
+    expandAll: '全部展开',
+    collapseAll: '全部收起',
+    empty: '没有匹配的节点',
+    expandNode: '展开 {label}',
+    collapseNode: '收起 {label}',
+  },
+  dropzone: {
+    label: '拖拽文件到此处，或点击选择',
+    description: '支持点击选择、拖拽上传或粘贴',
+    browse: '选择文件',
+    rejectedTooLarge: '文件超出大小限制',
+    rejectedInvalidType: '不支持该文件类型',
+    rejectedTooMany: '选择的文件数量超出限制',
+  },
+  expandable: {
+    showMore: '展开更多',
+    showLess: '收起',
+  },
+  tableExport: {
+    exportLabel: '导出',
+    exportCsv: '导出 CSV',
+    exportJson: '导出 JSON',
   },
 }

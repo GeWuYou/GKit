@@ -20,12 +20,18 @@ interface ParsedArgs {
   root: string
   configPath: string | null
   filesJsonPath: string | null
+  files: string[]
   json: boolean
   help: boolean
 }
 
+function isCheckToken(arg: string): boolean {
+  return arg === 'all' || (ALL_CHECK_NAMES as readonly string[]).includes(arg) || arg in CHECK_ALIASES
+}
+
 function parseArgs(argv: readonly string[]): ParsedArgs {
   const checks: CheckName[] = []
+  const files: string[] = []
   let root = process.cwd()
   let configPath: string | null = null
   let filesJsonPath: string | null = null
@@ -47,6 +53,18 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (arg === '--files-json' && argv[i + 1]) {
       filesJsonPath = path.resolve(argv[i + 1])
       i += 1
+    } else if (arg === '--files') {
+      const collected: string[] = []
+      while (i + 1 < argv.length) {
+        const next = argv[i + 1]!
+        if (next.startsWith('-') || isCheckToken(next)) break
+        collected.push(next)
+        i += 1
+      }
+      if (collected.length === 0) {
+        throw new Error('Option "--files" requires at least one file path')
+      }
+      files.push(...collected)
     } else if (arg === '--preset' && argv[i + 1]) {
       const presetName = argv[i + 1] as GovernancePresetName
       if (!(presetName in GOVERNANCE_PRESETS)) {
@@ -66,7 +84,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   }
 
   const deduped = checks.length > 0 ? [...new Set(checks)] : [...ALL_CHECK_NAMES]
-  return { checks: deduped, root, configPath, filesJsonPath, json, help }
+  return { checks: deduped, root, configPath, filesJsonPath, files, json, help }
 }
 
 function loadConfig(root: string, explicitPath: string | null): GKitChecksConfig {
@@ -126,6 +144,7 @@ Options:
   --preset <name>     Check preset: pre-build, post-build, or all
   --root <dir>        Frontend project root (default: cwd)
   --config <path>     Path to JSON config file (default: <root>/gkit.checks.json if present)
+  --files <paths...>  Positional relative file paths to scope checks to (merged with --files-json)
   --files-json <path> Path to JSON array of relative file paths to scope checks to
   --json              Output machine-readable JSON report
   -h, --help          Show this help message`)
@@ -153,14 +172,21 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     return 1
   }
 
-  if (parsed.filesJsonPath) {
-    try {
-      const scopedFiles = loadFilesJson(parsed.filesJsonPath)
-      config = { ...config, files: scopedFiles }
-    } catch (err) {
-      console.error(`✗ Failed to load --files-json: ${(err as Error).message}`)
-      return 1
+  const hasExplicitFiles = Boolean(parsed.filesJsonPath) || parsed.files.length > 0
+  if (hasExplicitFiles) {
+    const mergedFiles: string[] = []
+    if (parsed.filesJsonPath) {
+      try {
+        mergedFiles.push(...loadFilesJson(parsed.filesJsonPath))
+      } catch (err) {
+        console.error(`✗ Failed to load --files-json: ${(err as Error).message}`)
+        return 1
+      }
     }
+    if (parsed.files.length > 0) {
+      mergedFiles.push(...parsed.files)
+    }
+    config = { ...config, files: [...new Set(mergedFiles)] }
   }
 
   const results = await runSelectedGovernanceChecks(parsed.root, parsed.checks, config)

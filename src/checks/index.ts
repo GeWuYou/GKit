@@ -52,6 +52,7 @@ import {
   type I18nViolation,
   type LocaleCatalogSpec,
 } from './i18n.js'
+import { checkUnusedI18nKeys, collectReferencedI18nKeys, type CollectedI18nReferences } from './i18nUnused.js'
 import {
   checkInteractionFile,
   checkInteractionGovernance,
@@ -148,7 +149,10 @@ export {
   type FileSizeViolation,
   checkI18nGovernance,
   checkI18nSourceFile,
+  checkUnusedI18nKeys,
+  collectReferencedI18nKeys,
   parseStaticLocaleCatalog,
+  type CollectedI18nReferences,
   type I18nGovernanceOptions,
   type I18nRuleId,
   type I18nViolation,

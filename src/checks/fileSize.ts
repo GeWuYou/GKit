@@ -1,8 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { collectScopedFiles, isExemptPath, normalizeRelPath, type ScopedCheckOptions } from './shared.js'
+import {
+  buildScopeSet,
+  collectScopedFiles,
+  isExemptPath,
+  isInFileScope,
+  normalizeRelPath,
+  type ScopedCheckOptions,
+} from './shared.js'
 
-export type FileSizeRuleId = 'file-too-large' | 'invalid-baseline'
+export type FileSizeRuleId = 'file-too-large' | 'invalid-baseline' | 'stale-baseline'
 
 export interface FileSizeViolation {
   rule: FileSizeRuleId
@@ -18,6 +25,8 @@ export interface FileSizeGovernanceOptions extends ScopedCheckOptions {
   ratchetOverrides?: Readonly<Record<string, number>>
   /** Optional relative path to a JSON baseline file mapping relative paths to max line counts. */
   baselinePath?: string
+  /** Flag stale baseline/override entries whose file is missing or already `<= defaultMaxLines`. Defaults to `false`. */
+  strictRatchet?: boolean
   /** File extensions included in scanning. Defaults to `['.ts', '.tsx', '.css']`. */
   includeExtensions?: readonly string[]
   /** Relative path prefixes exempt from line-count limits. Defaults to `['src/api/generated/']`. */
@@ -131,10 +140,38 @@ export function checkFileSizeGovernance(
     files: options.files,
   })
 
+  const scannedLineCounts = new Map<string, number>()
   for (const abs of files) {
     const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     const content = fs.readFileSync(abs, 'utf8')
+    scannedLineCounts.set(rel, countPhysicalLines(content))
     violations.push(...checkFileSizeFile(rel, content, options, mergedOverrides))
+  }
+
+  if (options.strictRatchet) {
+    const defaultMax = options.defaultMaxLines ?? 500
+    const scopeSet = buildScopeSet(options.files)
+    for (const [rel, limit] of Object.entries(mergedOverrides).sort(([a], [b]) => a.localeCompare(b))) {
+      if (!isInFileScope(rel, scopeSet)) continue
+      const abs = path.join(frontendRoot, rel)
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        violations.push({
+          rule: 'stale-baseline',
+          file: rel,
+          message: `Stale file-size baseline entry for missing file "${rel}" (limit ${limit}); remove it from baseline/ratchetOverrides`,
+        })
+        continue
+      }
+      const lineCount = scannedLineCounts.get(rel) ?? countPhysicalLines(fs.readFileSync(abs, 'utf8'))
+      if (lineCount <= defaultMax) {
+        violations.push({
+          rule: 'stale-baseline',
+          file: rel,
+          line: lineCount,
+          message: `Stale file-size baseline entry for "${rel}" (${lineCount} lines <= default limit ${defaultMax}); remove override`,
+        })
+      }
+    }
   }
 
   return violations

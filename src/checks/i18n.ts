@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { createTsSourceFile, extractStaticObjectLiteral, getJsxTagName, lineOfNode } from './astUtils.js'
+import { checkI18nSnapshotParity, checkUnusedI18nKeys, flattenCatalog } from './i18nUnused.js'
 import {
   collectScopedFiles,
   isExemptPath,
@@ -15,6 +16,7 @@ export type I18nRuleId =
   | 'i18n-placeholder-parity'
   | 'i18n-value-locale-parity'
   | 'i18n-snapshot-parity'
+  | 'i18n-unused-key'
   | 'no-inline-locale-map'
   | 'no-raw-api-error-toast'
   | 'no-hardcoded-jsx-copy'
@@ -41,6 +43,10 @@ export interface I18nGovernanceOptions extends ScopedCheckOptions {
   checkPlaceholderParity?: boolean
   /** Check value-level locale hygiene (empty values, CJK leaks in `en*` catalogs). Defaults to `true`. */
   checkValueLocaleParity?: boolean
+  /** Flag static locale catalog keys never referenced in non-locale `src/` files. Defaults to `false`. */
+  checkUnusedKeys?: boolean
+  /** Dynamic key prefixes (e.g. `'status.'`, `'errors.'`) exempted from `i18n-unused-key`. Defaults to `[]`. */
+  dynamicKeyPrefixes?: readonly string[]
   /** Optional relative path to a JSON key snapshot file for snapshot parity verification. */
   snapshotPath?: string
   /** Optional mapping from locale code (or catalog key) to snapshot section key. */
@@ -72,27 +78,6 @@ const DEFAULT_LOCALE_DIRS = ['src/locales/'] as const
 const CJK_RE = /[\u3400-\u9fff]/
 const ERROR_OBJECT_RE = /^(?:err|error|e|apiError|axiosError|res|response)$/i
 const RAW_ERROR_PROP_RE = /^(?:message|detail|error|statusText)$/
-
-function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val)
-}
-
-function flattenCatalog(
-  obj: Record<string, unknown>,
-  prefix = '',
-  out: Record<string, unknown> = {},
-): Record<string, unknown> {
-  for (const key of Object.keys(obj).sort()) {
-    const full = prefix ? `${prefix}.${key}` : key
-    const val = obj[key]
-    if (isPlainObject(val)) {
-      flattenCatalog(val, full, out)
-    } else {
-      out[full] = val
-    }
-  }
-  return out
-}
 
 function extractPlaceholders(str: string): string[] {
   const found = new Set<string>()
@@ -171,33 +156,25 @@ function compareCatalogPair(
       }
 
       if (checkValueLocale) {
-        if (vBase.trim().length === 0) {
-          violations.push({
-            rule: 'i18n-value-locale-parity',
-            file: baseSpec.path,
-            message: `Empty locale string at "${key}" in ${baseSpec.locale}`,
-          })
-        }
-        if (vTarget.trim().length === 0) {
-          violations.push({
-            rule: 'i18n-value-locale-parity',
-            file: targetSpec.path,
-            message: `Empty locale string at "${key}" in ${targetSpec.locale}`,
-          })
-        }
-        if (/^en\b/i.test(targetSpec.locale) && CJK_RE.test(vTarget)) {
-          violations.push({
-            rule: 'i18n-value-locale-parity',
-            file: targetSpec.path,
-            message: `Untranslated CJK text found in "${targetSpec.locale}" at key "${key}"`,
-          })
-        }
-        if (/^en\b/i.test(baseSpec.locale) && CJK_RE.test(vBase)) {
-          violations.push({
-            rule: 'i18n-value-locale-parity',
-            file: baseSpec.path,
-            message: `Untranslated CJK text found in "${baseSpec.locale}" at key "${key}"`,
-          })
+        const pairs: ReadonlyArray<readonly [LocaleCatalogSpec, string]> = [
+          [baseSpec, vBase],
+          [targetSpec, vTarget],
+        ]
+        for (const [spec, value] of pairs) {
+          if (value.trim().length === 0) {
+            violations.push({
+              rule: 'i18n-value-locale-parity',
+              file: spec.path,
+              message: `Empty locale string at "${key}" in ${spec.locale}`,
+            })
+          }
+          if (/^en\b/i.test(spec.locale) && CJK_RE.test(value)) {
+            violations.push({
+              rule: 'i18n-value-locale-parity',
+              file: spec.path,
+              message: `Untranslated CJK text found in "${spec.locale}" at key "${key}"`,
+            })
+          }
         }
       }
     }
@@ -414,50 +391,11 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
   }
 
   if (options.snapshotPath) {
-    const snapRel = normalizeRelPath(options.snapshotPath)
-    const snapAbs = path.join(frontendRoot, snapRel)
-    if (!fs.existsSync(snapAbs)) {
-      violations.push({
-        rule: 'i18n-snapshot-parity',
-        file: snapRel,
-        message: `Missing i18n snapshot file "${snapRel}"`,
-      })
-    } else {
-      const snapData = JSON.parse(fs.readFileSync(snapAbs, 'utf8')) as Record<string, unknown>
-      const mappings = options.catalogMappings ?? {}
-      for (const entry of loaded) {
-        const mappedSection = mappings[entry.spec.locale] ?? mappings[entry.spec.path] ?? entry.spec.locale
-        const snapSection = snapData[mappedSection]
-        if (!isPlainObject(snapSection)) {
-          violations.push({
-            rule: 'i18n-snapshot-parity',
-            file: snapRel,
-            message: `Snapshot "${snapRel}" is missing section "${mappedSection}" for locale "${entry.spec.locale}"`,
-          })
-          continue
-        }
-        const liveKeys = new Set(Object.keys(flattenCatalog(entry.obj)))
-        const snapKeys = new Set(Object.keys(flattenCatalog(snapSection)))
-        for (const key of [...snapKeys].sort()) {
-          if (!liveKeys.has(key)) {
-            violations.push({
-              rule: 'i18n-snapshot-parity',
-              file: entry.spec.path,
-              message: `Key "${key}" present in snapshot "${mappedSection}" is missing from ${entry.spec.path}`,
-            })
-          }
-        }
-        for (const key of [...liveKeys].sort()) {
-          if (!snapKeys.has(key)) {
-            violations.push({
-              rule: 'i18n-snapshot-parity',
-              file: snapRel,
-              message: `Key "${key}" in ${entry.spec.path} is missing from snapshot "${mappedSection}"`,
-            })
-          }
-        }
-      }
-    }
+    violations.push(...checkI18nSnapshotParity(frontendRoot, loaded, options))
+  }
+
+  if (options.checkUnusedKeys && loaded.length > 0) {
+    violations.push(...checkUnusedI18nKeys(frontendRoot, loaded, options))
   }
 
   const files = collectScopedFiles(frontendRoot, 'src', {

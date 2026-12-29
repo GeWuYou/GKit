@@ -22,6 +22,9 @@ export {
   downloadBlob,
   downloadObjectUrl,
   downloadText,
+  enterFullscreen,
+  exitFullscreen,
+  isFullscreen,
   withBrowserSessionLock,
   type BrowserLockTarget,
   type ExclusiveLockDriver,
@@ -29,12 +32,17 @@ export {
 export {
   diagnosticId,
   diagnosticOrigin,
+  isCancellation,
   isDiagnosticId,
   isResponseRequestId,
   newDiagnosticId,
   reportFailure,
+  resolvePageFailure,
   scrubStack,
   type DiagnosticFailurePayload,
   type DiagnosticOrigin,
+  type PageFailure,
+  type PageFailureStatus,
   type ReportFailureOptions,
 } from './diagnostics.js'
+export { sanitizeRichHtml, type SanitizeRichHtmlOptions } from './sanitizeHtml.js'

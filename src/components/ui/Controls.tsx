@@ -31,7 +31,7 @@ export function Input({ className, ref, ...props }: InputProps) {
     <input
       ref={ref}
       className={cn(
-        'flex h-9 w-full rounded-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 py-1.5 text-sm text-[var(--app-fg)] placeholder:text-[var(--app-fg-faint)] shadow-2xs transition-colors focus-visible:outline-none focus-visible:border-[var(--app-primary)] focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] disabled:opacity-50',
+        'flex h-9 w-full rounded-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 py-1.5 text-sm text-[var(--app-fg)] placeholder:text-[var(--app-fg-faint)] shadow-2xs transition-colors focus-visible:outline-none focus-visible:border-[var(--app-primary)] focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] aria-[invalid=true]:border-[var(--app-danger)] aria-[invalid=true]:focus-visible:border-[var(--app-danger)] aria-[invalid=true]:focus-visible:ring-[var(--app-danger-border)] disabled:opacity-50',
         className,
       )}
       {...props}
@@ -49,7 +49,7 @@ export function Textarea({ className, ref, ...props }: TextareaProps) {
     <textarea
       ref={ref}
       className={cn(
-        'flex min-h-[4.5rem] w-full rounded-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 py-2 text-sm text-[var(--app-fg)] placeholder:text-[var(--app-fg-faint)] shadow-2xs transition-colors focus-visible:outline-none focus-visible:border-[var(--app-primary)] focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] disabled:opacity-50',
+        'flex min-h-[4.5rem] w-full rounded-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 py-2 text-sm text-[var(--app-fg)] placeholder:text-[var(--app-fg-faint)] shadow-2xs transition-colors focus-visible:outline-none focus-visible:border-[var(--app-primary)] focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] aria-[invalid=true]:border-[var(--app-danger)] aria-[invalid=true]:focus-visible:border-[var(--app-danger)] aria-[invalid=true]:focus-visible:ring-[var(--app-danger-border)] disabled:opacity-50',
         className,
       )}
       {...props}

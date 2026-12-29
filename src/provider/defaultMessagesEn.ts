@@ -1,4 +1,4 @@
-import type { WorkbenchUiMessages } from './messages.js'
+import type { WorkbenchUiMessages } from './messageTypes.js'
 
 export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
   common: {
@@ -43,6 +43,9 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     action: 'Refresh',
     pending: 'Refreshing...',
     degraded: 'Showing cached data; refresh failed',
+    autoRefresh: 'Auto refresh',
+    autoRefreshOff: 'Off',
+    autoRefreshEvery: 'Every {interval}',
   },
   pagination: {
     navLabel: 'Pagination',
@@ -245,6 +248,8 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
     retry: 'Retry',
     clearCompleted: 'Clear completed',
     logs: 'Logs',
+    jumpToLatest: 'Jump to latest',
+    newLogsAvailable: 'New log entries available',
   },
   workbench: {
     toggleLeftRail: 'Toggle left rail',
@@ -272,5 +277,79 @@ export const DEFAULT_EN_MESSAGES: WorkbenchUiMessages = {
   },
   scrubber: {
     ariaLabel: 'Numeric value',
+  },
+  notifications: {
+    title: 'Notifications',
+    triggerLabel: 'Notifications',
+    triggerUnreadLabel: 'Notifications ({count} unread)',
+    unreadOnly: 'Unread only',
+    markRead: 'Mark read',
+    markAllRead: 'Mark all read',
+    emptyTitle: 'No notifications',
+    emptyUnreadTitle: 'All caught up',
+    groupToday: 'Today',
+    groupYesterday: 'Yesterday',
+    groupEarlier: 'Earlier',
+  },
+  editor: {
+    codeAriaLabel: 'Code editor',
+    diagnosticsSummary: '{errors} errors, {warnings} warnings',
+    noDiagnostics: 'No issues',
+    lineNumber: 'Line {line}',
+    diffBefore: 'Before',
+    diffAfter: 'After',
+    diffUnified: 'Unified',
+    diffSplit: 'Split',
+    diffAdded: '+{count} added',
+    diffRemoved: '-{count} removed',
+    diffUnchanged: '{count} unchanged',
+    diffNoChanges: 'No differences',
+    diffCollapsed: '{count} unchanged lines hidden',
+  },
+  keyValue: {
+    keyLabel: 'Key',
+    valueLabel: 'Value',
+    keyPlaceholder: 'Enter key...',
+    valuePlaceholder: 'Enter value...',
+    addEntry: 'Add entry',
+    removeEntry: 'Remove entry',
+    empty: 'No entries configured',
+    duplicateKey: 'Key "{key}" already exists',
+    emptyKey: 'Key cannot be empty',
+  },
+  schemaForm: {
+    requiredField: 'This field is required',
+    invalidNumber: 'Must be a valid number',
+    invalidInteger: 'Must be a whole number',
+    minValue: 'Must be at least {min}',
+    maxValue: 'Must be at most {max}',
+    addItem: 'Add item',
+    removeItem: 'Remove item',
+  },
+  tree: {
+    ariaLabel: 'Tree view',
+    searchPlaceholder: 'Filter nodes...',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
+    empty: 'No matching nodes',
+    expandNode: 'Expand {label}',
+    collapseNode: 'Collapse {label}',
+  },
+  dropzone: {
+    label: 'Drop files here or click to browse',
+    description: 'Supports click, drag and drop, or paste',
+    browse: 'Browse files',
+    rejectedTooLarge: 'File exceeds maximum size',
+    rejectedInvalidType: 'File type is not supported',
+    rejectedTooMany: 'Too many files selected',
+  },
+  expandable: {
+    showMore: 'Show more',
+    showLess: 'Show less',
+  },
+  tableExport: {
+    exportLabel: 'Export',
+    exportCsv: 'Export CSV',
+    exportJson: 'Export JSON',
   },
 }

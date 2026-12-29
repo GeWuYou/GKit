@@ -38,6 +38,7 @@ const RADIX_OVERLAY_PACKAGES = new Set([
 const GKIT_SUBPATH_CHUNKS: ReadonlyArray<readonly [string, string]> = [
   ['/dist/charts/', 'vendor-gkit-charts'],
   ['/dist/media/', 'vendor-gkit-media'],
+  ['/dist/editor/', 'vendor-gkit-editor'],
   ['/dist/components/data/', 'vendor-gkit-data'],
   ['/dist/components/shell/', 'vendor-gkit-shell'],
   ['/dist/realtime/', 'vendor-gkit-realtime'],

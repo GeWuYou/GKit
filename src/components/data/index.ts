@@ -26,7 +26,12 @@ export {
 export { AppFloatingBatchDock, type AppFloatingBatchDockProps } from './AppFloatingBatchDock.js'
 export { AppRowActions, type AppRowActionsProps, type RowActionItem } from './AppRowActions.js'
 export { AppItemActionsMenu, type AppItemActionsMenuProps, type ItemActionMenuItem } from './AppItemActionsMenu.js'
-export { AppRefreshActions, type AppRefreshActionsProps } from './AppRefreshActions.js'
+export {
+  AppRefreshActions,
+  type AppRefreshActionsProps,
+  type AppRefreshAutoRefreshConfig,
+  type AutoRefreshIntervalOption,
+} from './AppRefreshActions.js'
 export { AppListPanel, type AppListPanelProps } from './AppListPanel.js'
 export {
   AppListFilterToolbar,
@@ -87,3 +92,13 @@ export { AppFilterOverflowEditor, type AppFilterOverflowEditorProps } from './Ap
 export { AppAdaptiveFilterToolbar } from './AppAdaptiveFilterToolbar.js'
 export { AppHistoryList, type AppHistoryListProps } from './AppHistoryList.js'
 export { CardGalleryGrid, type CardGalleryGridProps } from './CardGalleryGrid.js'
+export {
+  escapeCsvCell,
+  exportRowsAsCsv,
+  exportRowsAsJson,
+  neutralizeCsvFormula,
+  type CsvExportColumn,
+  type CsvExportOptions,
+  type JsonExportOptions,
+} from './export.js'
+export { AppTableExportMenu, type AppTableExportMenuProps, type TableExportFormat } from './AppTableExportMenu.js'
