@@ -382,5 +382,22 @@ test.describe('GKit v0.9.0 Real-Browser QA Suite', () => {
     await expect(showMore).toBeVisible()
     await showMore.click()
     await expect(expandable.getByRole('button', { name: 'Show less' })).toBeVisible()
+
+    // 6. v0.9.1 Badge truncate stays within max-w and AppDataTable badge never overlaps adjacent column
+    const truncBadge = page.getByTestId('qa-v91-truncated-badge')
+    const truncRect = await truncBadge.boundingBox()
+    expect(truncRect).not.toBeNull()
+    expect(truncRect!.width).toBeLessThanOrEqual(141)
+
+    const tableBadge = page.getByTestId('qa-v91-table-badge')
+    const tableDuration = page.getByTestId('qa-v91-table-duration')
+    const badgeBox = await tableBadge.boundingBox()
+    const cellBox = await tableBadge.locator('xpath=ancestor::td[1]').boundingBox()
+    const durationBox = await tableDuration.boundingBox()
+    expect(badgeBox).not.toBeNull()
+    expect(cellBox).not.toBeNull()
+    expect(durationBox).not.toBeNull()
+    expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width + 1)
+    expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(durationBox!.x + 1)
   })
 })

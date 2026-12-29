@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { Folder, FileText } from 'lucide-react'
 import { AppCodeEditor, AppTextDiff } from '../src/editor/index.js'
 import {
+  AppDataTable,
   AppDropzone,
   AppExpandableContent,
   AppKeyValueEditor,
@@ -15,6 +16,7 @@ import {
   AppSchemaForm,
   AppTableExportMenu,
   AppTreeView,
+  Badge,
   Button,
   Card,
   CardContent,
@@ -27,6 +29,7 @@ import {
   type AppJsonSchema,
   type AppNotificationItem,
   type AppTreeNode,
+  type DataTableColumn,
 } from '../src/index.js'
 
 const meta: Meta = {
@@ -352,6 +355,70 @@ function WorkbenchV9Showcase() {
                   </p>
                 </div>
               </AppExpandableContent>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div>
+              <CardTitle>Badge Truncation &amp; Table Column Clipping (v0.9.1)</CardTitle>
+              <CardDescription>
+                Inline-flex badges ellipsize cleanly and max-w table cells never paint across adjacent columns.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="primary"
+                truncate
+                data-testid="qa-v91-truncated-badge"
+                className="max-w-[140px] font-mono"
+              >
+                B-01a2c107-d00d-705c-b4a7-085caa4c75bf
+              </Badge>
+            </div>
+            <div data-testid="qa-v91-clipped-table">
+              <AppDataTable<{ id: string; batch: string; duration: string }>
+                viewMode="table"
+                columns={
+                  [
+                    {
+                      key: 'batch',
+                      label: 'Outcome',
+                      cellClassName: 'max-w-[200px]',
+                      render: (row) => (
+                        <div className="min-w-0 max-w-[200px] overflow-hidden">
+                          <Badge
+                            variant="primary"
+                            truncate
+                            data-testid="qa-v91-table-badge"
+                            className="max-w-full font-mono"
+                          >
+                            {row.batch}
+                          </Badge>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'duration',
+                      label: 'Duration',
+                      render: (row) => <span data-testid="qa-v91-table-duration">{row.duration}</span>,
+                    },
+                  ] satisfies DataTableColumn<{ id: string; batch: string; duration: string }>[]
+                }
+                rows={[
+                  {
+                    id: 'row-1',
+                    batch: 'Batch B-01a2c107-d00d-705c-b4a7-085caa4c75bf',
+                    duration: '9m 11s',
+                  },
+                ]}
+                rowKey={(r) => r.id}
+                renderMobileCard={(r) => <div>{r.batch}</div>}
+                mobileCardsTestId="qa-v91-mobile-cards"
+                responsiveBreakpoint="md"
+              />
             </div>
           </CardContent>
         </Card>

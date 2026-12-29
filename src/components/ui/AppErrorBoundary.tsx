@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { isChunkLoadError } from '../../platform/chunkRecovery.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { Button } from './Button.js'
 import { StatusPage } from './StatusPage.js'
@@ -60,8 +61,17 @@ class ErrorBoundaryInner extends Component<BoundaryInnerProps, BoundaryState> {
   }
 
   private readonly reset = () => {
+    const currentError = this.state.error
+    if (this.props.onReset) {
+      this.setState({ error: null })
+      this.props.onReset()
+      return
+    }
+    if (currentError && isChunkLoadError(currentError) && typeof window !== 'undefined') {
+      window.location.reload()
+      return
+    }
     this.setState({ error: null })
-    this.props.onReset?.()
   }
 
   render(): ReactNode {

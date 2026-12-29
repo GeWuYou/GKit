@@ -46,3 +46,12 @@ export {
   type ReportFailureOptions,
 } from './diagnostics.js'
 export { sanitizeRichHtml, type SanitizeRichHtmlOptions } from './sanitizeHtml.js'
+export {
+  DEFAULT_CHUNK_RELOAD_COOLDOWN_MS,
+  DEFAULT_CHUNK_RELOAD_STORAGE_KEY,
+  attemptChunkReload,
+  installChunkErrorRecovery,
+  isChunkLoadError,
+  lazyWithChunkRecovery,
+  type ChunkRecoveryOptions,
+} from './chunkRecovery.js'

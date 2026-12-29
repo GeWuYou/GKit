@@ -13,6 +13,7 @@ import { collectScopedFiles, isTestOrGeneratedFile, normalizeRelPath, type Scope
 import {
   checkI18nParity,
   findSingleArgFormatRelativeTimeCalls,
+  inspectLayoutHygieneAst,
   lineNumberAt,
   matchesAnyPath,
   type GovernanceRuleId,
@@ -232,6 +233,7 @@ export function checkSourceFile(
   }
 
   visitAst(sf)
+  inspectLayoutHygieneAst(sf, normalized, push)
 
   if (foundRawTableInModule && !foundMobileCardsTestId) {
     push({
