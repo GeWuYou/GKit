@@ -23,6 +23,7 @@ import {
   type AliasScope,
   type ExtractedChain,
 } from './i18nUnusedAst.js'
+import { collectCrossFileJsxPropReferences } from './i18nUnusedCrossFile.js'
 import { collectScopedFiles, isTestOrGeneratedFile, normalizeRelPath } from './shared.js'
 import type { I18nGovernanceOptions, I18nViolation, LocaleCatalogSpec } from './i18n.js'
 
@@ -241,13 +242,18 @@ export function checkUnusedI18nKeys(
 
   const referencedKeys = new Set<string>()
   const referencedPrefixes = new Set<string>()
+  const sourceFiles = new Map<string, string>()
 
   for (const abs of allSrcFiles) {
     const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     if (isTestOrGeneratedFile(rel)) continue
     if (localeFilePaths.has(rel) || localeDirs.some((dir) => rel.startsWith(dir))) continue
-    collectReferencedI18nKeys(rel, fs.readFileSync(abs, 'utf8'), referencedKeys, referencedPrefixes)
+    const content = fs.readFileSync(abs, 'utf8')
+    sourceFiles.set(rel, content)
+    collectReferencedI18nKeys(rel, content, referencedKeys, referencedPrefixes)
   }
+
+  collectCrossFileJsxPropReferences(sourceFiles, referencedKeys, referencedPrefixes)
 
   const configuredPrefixes = options.dynamicKeyPrefixes ?? []
   const violations: I18nViolation[] = []

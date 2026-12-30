@@ -83,4 +83,9 @@
       8px -8px,
       -8px 0;
   }
+
+  .gkit-avatar-crop-stencil {
+    border: 2px solid var(--app-border-strong);
+    box-shadow: 0 0 0 9999px var(--app-scrim);
+  }
 }

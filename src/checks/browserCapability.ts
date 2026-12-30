@@ -138,7 +138,7 @@ const CAPABILITY_RULES: readonly CapabilityRuleSpec[] = [
 ]
 
 const DEFAULT_APPROVED_ADAPTERS: Readonly<Record<string, readonly string[]>> = {
-  'src/platform/browser.ts': ['fullscreen'],
+  'src/platform/browser.ts': ['fullscreen', 'local-fonts'],
   'src/platform/browser/fullscreen.ts': ['fullscreen'],
   'src/platform/browser/localFonts.ts': ['local-fonts'],
 }

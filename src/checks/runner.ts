@@ -1,4 +1,5 @@
 import { checkA11yGovernance, type A11yGovernanceOptions, type A11yViolation } from './a11y.js'
+import { checkAutoLoadGovernance, type AutoLoadGovernanceOptions, type AutoLoadViolation } from './autoLoad.js'
 import { checkBoundariesGovernance, type BoundariesGovernanceOptions, type BoundariesViolation } from './boundaries.js'
 import {
   checkBrowserCapabilityGovernance,
@@ -93,6 +94,7 @@ export type CheckName =
   | 'datetime'
   | 'responsive'
   | 'form-validation'
+  | 'auto-load'
 
 export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'scrollbar',
@@ -117,6 +119,7 @@ export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'datetime',
   'responsive',
   'form-validation',
+  'auto-load',
 ] as const
 
 export type GovernancePresetName = 'pre-build' | 'post-build' | 'all'
@@ -144,6 +147,7 @@ export const GOVERNANCE_PRESETS: Readonly<Record<GovernancePresetName, readonly 
     'datetime',
     'responsive',
     'form-validation',
+    'auto-load',
   ],
   'post-build': ['performance-budget', 'mock-exclusion'],
   all: ALL_CHECK_NAMES,
@@ -179,6 +183,7 @@ export interface GKitChecksConfig {
   datetime?: DatetimeGovernanceOptions
   responsive?: ResponsiveGovernanceOptions
   formValidation?: FormValidationGovernanceOptions
+  autoLoad?: AutoLoadGovernanceOptions
 }
 
 export interface GKitChecksReport {
@@ -204,6 +209,7 @@ export interface GKitChecksReport {
   datetime: DatetimeViolation[]
   responsive: ResponsiveViolation[]
   formValidation: FormValidationViolation[]
+  autoLoad: AutoLoadViolation[]
   results: Record<CheckName, GovernanceCheckViolation[]>
   totalViolations: number
 }
@@ -301,6 +307,8 @@ async function runSingleCheck(
         frontendRoot,
         mergeScopedOptions(sharedExempt, sharedFiles, config.formValidation),
       )
+    case 'auto-load':
+      return checkAutoLoadGovernance(frontendRoot, mergeScopedOptions(sharedExempt, sharedFiles, config.autoLoad))
   }
 }
 
@@ -351,6 +359,7 @@ export async function runAllGovernanceChecks(
     datetime: results.datetime as DatetimeViolation[],
     responsive: results.responsive as ResponsiveViolation[],
     formValidation: results['form-validation'] as FormValidationViolation[],
+    autoLoad: results['auto-load'] as AutoLoadViolation[],
     results,
     totalViolations,
   }

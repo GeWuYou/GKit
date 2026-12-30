@@ -20,3 +20,19 @@ export {
   type MediaComparePin,
   type MediaComparePinCoords,
 } from './AppCompareLightbox.js'
+export {
+  AppAvatarCropDialog,
+  type AppAvatarCropDialogLabels,
+  type AppAvatarCropDialogProps,
+} from './AppAvatarCropDialog.js'
+export {
+  clampAvatarCropTransform,
+  computeAvatarCoverScale,
+  computeAvatarSourceRect,
+  renderCroppedAvatarBlob,
+  type AvatarCropImageSize,
+  type AvatarCropShape,
+  type AvatarCropSourceRect,
+  type AvatarCropTransform,
+  type RenderCroppedAvatarOptions,
+} from './avatarCanvas.js'

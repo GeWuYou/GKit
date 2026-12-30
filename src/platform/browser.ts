@@ -185,3 +185,90 @@ export async function exitFullscreen(doc?: Document): Promise<boolean> {
     return false
   }
 }
+
+export interface LocalFontEntry {
+  readonly family?: string | null
+  readonly fullName?: string | null
+  readonly postscriptName?: string | null
+  readonly style?: string | null
+}
+
+export type LocalFontTarget = Readonly<{
+  isSecureContext?: boolean
+  queryLocalFonts?: () => Promise<readonly LocalFontEntry[]>
+}>
+
+export type LocalFontAvailability = 'available' | 'unsupported' | 'insecure'
+
+export type LocalFontReadResult =
+  | Readonly<{ status: 'ok'; families: readonly string[] }>
+  | Readonly<{ status: 'unsupported' }>
+  | Readonly<{ status: 'insecure' }>
+  | Readonly<{ status: 'denied' }>
+  | Readonly<{ status: 'empty' }>
+  | Readonly<{ status: 'failed'; reason?: string }>
+
+/**
+ * Normalizes a local font family name by trimming, collapsing internal whitespace,
+ * and stripping matching surrounding single or double quotes.
+ */
+export function normalizeLocalFontFamily(family: string): string {
+  let value = family.trim().replace(/\s+/g, ' ')
+  while (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim().replace(/\s+/g, ' ')
+  }
+  return value
+}
+
+/**
+ * Reports whether the Local Font Access API (`queryLocalFonts`) is available in the current context.
+ */
+export function localFontAvailability(target: LocalFontTarget = globalThis as LocalFontTarget): LocalFontAvailability {
+  if (typeof target.queryLocalFonts !== 'function') return 'unsupported'
+  if (target.isSecureContext === false) return 'insecure'
+  return 'available'
+}
+
+function isLocalFontPermissionDenied(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error ? String((error as { name?: unknown }).name ?? '') : ''
+  return name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError'
+}
+
+/**
+ * User-triggered adapter for the browser Local Font Access API (`queryLocalFonts`).
+ * Deduplicates and sorts normalized font family names and classifies unsupported,
+ * insecure, permission-denied, empty, and runtime error states cleanly.
+ */
+export async function readLocalFontFamilies(
+  target: LocalFontTarget = globalThis as LocalFontTarget,
+): Promise<LocalFontReadResult> {
+  const availability = localFontAvailability(target)
+  if (availability !== 'available') {
+    return { status: availability }
+  }
+  try {
+    const entries = await target.queryLocalFonts!()
+    const unique = new Set<string>()
+    for (const entry of entries ?? []) {
+      const normalized = normalizeLocalFontFamily(entry?.family ?? '')
+      if (normalized.length > 0) {
+        unique.add(normalized)
+      }
+    }
+    if (unique.size === 0) {
+      return { status: 'empty' }
+    }
+    const families = Array.from(unique).sort((a, b) => a.localeCompare(b))
+    return { status: 'ok', families }
+  } catch (cause) {
+    if (isLocalFontPermissionDenied(cause)) {
+      return { status: 'denied' }
+    }
+    const reason = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined
+    return reason ? { status: 'failed', reason } : { status: 'failed' }
+  }
+}

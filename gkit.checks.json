@@ -97,7 +97,8 @@
       "src/styles/keyframes.css",
       "src/media/styles.css",
       "src/theme/contrast.ts",
-      "src/theme/bootstrap.ts"
+      "src/theme/bootstrap.ts",
+      "src/theme/derivePalette.ts"
     ],
     "exemptFiles": [
       "src/checks/"
@@ -130,7 +131,7 @@
   },
   "browserCapability": {
     "approvedAdapters": {
-      "src/platform/browser.ts": ["fullscreen"]
+      "src/platform/browser.ts": ["fullscreen", "local-fonts"]
     },
     "exemptFiles": [
       "src/checks/"
@@ -157,6 +158,11 @@
     ]
   },
   "formValidation": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "autoLoad": {
     "exemptFiles": [
       "src/checks/"
     ]
