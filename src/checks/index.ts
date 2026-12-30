@@ -6,6 +6,13 @@ export {
   type A11yViolation,
 } from './a11y.js'
 export {
+  checkAutoLoadFile,
+  checkAutoLoadGovernance,
+  type AutoLoadGovernanceOptions,
+  type AutoLoadRuleId,
+  type AutoLoadViolation,
+} from './autoLoad.js'
+export {
   checkBoundariesGovernance,
   findCircularDependencies,
   type BoundariesGovernanceOptions,
@@ -81,6 +88,7 @@ export {
   type PresentationParitySurface,
 } from './i18n.js'
 export { checkUnusedI18nKeys, collectReferencedI18nKeys, type CollectedI18nReferences } from './i18nUnused.js'
+export { collectCrossFileJsxPropReferences } from './i18nUnusedCrossFile.js'
 export {
   RESOURCE_ID_PATTERN,
   checkAcceptanceIdentifiersFile,

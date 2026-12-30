@@ -56,9 +56,16 @@ export {
   enterFullscreen,
   exitFullscreen,
   isFullscreen,
+  localFontAvailability,
+  normalizeLocalFontFamily,
+  readLocalFontFamilies,
   withBrowserSessionLock,
   type BrowserLockTarget,
   type ExclusiveLockDriver,
+  type LocalFontAvailability,
+  type LocalFontEntry,
+  type LocalFontReadResult,
+  type LocalFontTarget,
 } from './browser.js'
 export {
   diagnosticId,

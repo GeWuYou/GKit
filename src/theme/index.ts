@@ -28,3 +28,25 @@ export {
   type SyncAppearanceFaviconOptions,
   type ThemePreference,
 } from './bootstrap.js'
+export {
+  DEFAULT_DARK_ACCENT,
+  DEFAULT_DARK_SURFACE,
+  DEFAULT_LIGHT_ACCENT,
+  DEFAULT_LIGHT_SURFACE,
+  deriveThemePalette,
+  normalizeHexColor,
+  paletteToCssVars,
+  type DeriveThemePaletteOptions,
+  type DerivedThemePalette,
+} from './derivePalette.js'
+export {
+  createPersonalizationController,
+  usePersonalizationController,
+  type PersonalizationController,
+  type PersonalizationControllerOptions,
+  type PersonalizationPatch,
+  type PersonalizationPreset,
+  type PersonalizationSnapshot,
+  type PersonalizationState,
+  type PersonalizationStorage,
+} from './personalization.js'

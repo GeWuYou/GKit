@@ -37,3 +37,11 @@ export {
   type AcceptanceTestLike,
   type AcceptanceTestRecord,
 } from './acceptanceReporter.js'
+export {
+  browserSelection,
+  resolveBrowserMatrixTier,
+  selectedBrowserEngines,
+  type BrowserEngine,
+  type BrowserMatrixTier,
+  type BrowserSelectionOptions,
+} from './browserMatrix.js'
