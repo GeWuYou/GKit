@@ -1,0 +1,595 @@
+{
+  "schemaVersion": 1,
+  "capabilities": [
+    {
+      "id": "provider-bootstrap",
+      "domain": "Foundation",
+      "intent": "Unified application provider stack, localized UI messages, theme flash prevention, and Vite vendor chunking",
+      "subpath": "@gewuyou/gkit-ui/provider",
+      "entrySymbols": [
+        "WorkbenchProviders",
+        "WorkbenchUiProvider",
+        "useWorkbenchUi",
+        "registerWorkbenchLocale"
+      ],
+      "useWhen": [
+        "Bootstrapping a React 19 application root that consumes @gewuyou/gkit-ui components, tooltips, shortcuts, toasts, and confirmations",
+        "Preventing dark-mode FOUC via viteAppearanceBootstrapPlugin and configuring vendor chunks via createWorkbenchManualChunks"
+      ],
+      "doNotUseWhen": [
+        "Mounting nested per-component TooltipProvider instances inside leaf widgets",
+        "Building pure utility modules that do not mount React UI trees"
+      ],
+      "neverHandRoll": [
+        "Manual stacking of TooltipProvider, ShortcutProvider, UnsavedChangesProvider, ToastProvider, and ConfirmDialogProvider",
+        "Inline HTML theme bootstrap scripts duplicating createAppearanceBootstrapScript"
+      ],
+      "relatedCapabilities": [
+        "workbench-shell-and-tabs",
+        "theme-tokens-and-personalization"
+      ],
+      "recipe": "app-root-bootstrap",
+      "checks": [
+        "a11y",
+        "theme-tokens",
+        "performance-budget"
+      ],
+      "skill": "gkit-foundation-and-shell"
+    },
+    {
+      "id": "workbench-shell-and-tabs",
+      "domain": "Shell",
+      "intent": "Bounded viewport workbench shells, split-pane studios, multi-tab strips with context menus, horizontal scroll, and appearance controls",
+      "subpath": "@gewuyou/gkit-ui/shell",
+      "entrySymbols": [
+        "AppWorkbenchShell",
+        "AppSplitWorkbenchShell",
+        "AppShellSidebar",
+        "AppShellHeader",
+        "useWorkbenchTabs",
+        "createAppearanceController",
+        "AppCompactAppearanceControls"
+      ],
+      "useWhen": [
+        "Building a full-height admin console, operational dashboard, or split-canvas studio with sidebar, header, mobile bottom nav, and tab strip",
+        "Managing closable/pinnable workbench tabs with close-impact checks and cross-tab appearance synchronization"
+      ],
+      "doNotUseWhen": [
+        "Rendering a standalone auth page or error status page (use StatusPage)",
+        "Nesting a second full-viewport shell inside an existing AppWorkbenchShell"
+      ],
+      "neverHandRoll": [
+        "Ad-hoc sidebar/header/mobile-drawer layouts with custom window scroll handlers",
+        "Custom browser tab reducers or nested buttons inside tab strip items",
+        "Native overflow-y-auto scrollbars instead of AppScrollArea and AppHorizontalScroll"
+      ],
+      "relatedCapabilities": [
+        "provider-bootstrap",
+        "navigation-menus-and-command-palette",
+        "theme-tokens-and-personalization"
+      ],
+      "recipe": "split-canvas-studio",
+      "checks": [
+        "scrollbar",
+        "responsive",
+        "a11y",
+        "route-tab-budget"
+      ],
+      "skill": "gkit-foundation-and-shell"
+    },
+    {
+      "id": "data-table-workbench",
+      "domain": "Data",
+      "intent": "Responsive remote/client data tables with same-source mobile card degradation, tri-state sorting, column settings, row actions, context menus, batch bars, and CSV/JSON export",
+      "subpath": "@gewuyou/gkit-ui/data",
+      "entrySymbols": [
+        "AppDataTable",
+        "AppListPanel",
+        "AppTableColumnSettings",
+        "useTableColumnSettings",
+        "AppRowActions",
+        "AppFloatingBatchBar",
+        "AppFloatingBatchDock",
+        "AppTableExportMenu",
+        "AppRefreshActions",
+        "CardGalleryGrid",
+        "AppHistoryList"
+      ],
+      "useWhen": [
+        "Rendering structured multi-column operational tables that degrade cleanly to cards on narrow containers from one column definition",
+        "Providing row selection, bulk actions, persisted column visibility/pinning, row context menus, and CSV/JSON export"
+      ],
+      "doNotUseWhen": [
+        "Displaying simple static key-value summaries (use Card or description lists)",
+        "Showing visual-only media grids without tabular sorting (use CardGalleryGrid)"
+      ],
+      "neverHandRoll": [
+        "Raw <table> markup or duplicate desktop-table and mobile-card rendering logic",
+        "Custom CSV formula-escaping/export utilities or ad-hoc column settings localStorage hooks",
+        "Hand-written wrapping action buttons inside table cells instead of AppRowActions"
+      ],
+      "relatedCapabilities": [
+        "adaptive-filters-and-saved-views",
+        "pagination-and-bounds",
+        "feedback-status-and-loading"
+      ],
+      "recipe": "workbench-table-page",
+      "checks": [
+        "ui",
+        "button-layout",
+        "responsive",
+        "a11y"
+      ],
+      "skill": "gkit-data-workbench"
+    },
+    {
+      "id": "adaptive-filters-and-saved-views",
+      "domain": "Data",
+      "intent": "Container-aware adaptive filter toolbars, overflow editors, removable applied-filter chips, and persisted saved views",
+      "subpath": "@gewuyou/gkit-ui/data",
+      "entrySymbols": [
+        "AppAdaptiveFilterToolbar",
+        "AppListFilterToolbar",
+        "AppAppliedFilters",
+        "AppFilterOverflowEditor",
+        "AppSavedViewsBar",
+        "useSavedViews",
+        "useAdaptiveFilterLayout"
+      ],
+      "useWhen": [
+        "Placing search, quick filters, date/datetime ranges, and secondary filters above a list or gallery with automatic container-width overflow",
+        "Offering built-in and user-saved filter presets via AppSavedViewsBar"
+      ],
+      "doNotUseWhen": [
+        "Building vertical stacked entity creation/edit forms (use FormField inside AppFormDialog or page form)",
+        "Rendering a single isolated search box with no filter criteria"
+      ],
+      "neverHandRoll": [
+        "Unbounded flex-1 search bars and ad-hoc filter dropdown rows that wrap awkwardly on narrow viewports",
+        "Custom localStorage saved-view serializers or removable chip bars"
+      ],
+      "relatedCapabilities": [
+        "data-table-workbench",
+        "forms-and-inputs"
+      ],
+      "recipe": "workbench-table-page",
+      "checks": [
+        "select-layout",
+        "responsive",
+        "design-tokens"
+      ],
+      "skill": "gkit-data-workbench"
+    },
+    {
+      "id": "pagination-and-bounds",
+      "domain": "Data",
+      "intent": "Accessible server-numbered pagination footers, out-of-range page clamping, and automatic incremental loading",
+      "subpath": "@gewuyou/gkit-ui/primitives",
+      "entrySymbols": [
+        "AppPagination",
+        "AppInfiniteScroll",
+        "AppScrollArea",
+        "AppHorizontalScroll"
+      ],
+      "useWhen": [
+        "Rendering server-paged collections with page numbers, page-size selector, total summary, and compact mobile controls",
+        "Clamping current page via usePageBounds when deletions or refreshes shrink server totals"
+      ],
+      "doNotUseWhen": [
+        "Showing pagination controls on an empty list or tiny static in-memory array",
+        "Using manual Load More buttons where AppInfiniteScroll automatic loading is required"
+      ],
+      "neverHandRoll": [
+        "Custom prevPage/nextPage pagination buttons or hand-calculated page ellipses",
+        "Native overflow-y-auto containers bypassing AppScrollArea"
+      ],
+      "relatedCapabilities": [
+        "data-table-workbench",
+        "feedback-status-and-loading"
+      ],
+      "recipe": "workbench-table-page",
+      "checks": [
+        "ui",
+        "scrollbar",
+        "auto-load"
+      ],
+      "skill": "gkit-data-workbench"
+    },
+    {
+      "id": "dialogs-and-overlays",
+      "domain": "Overlays",
+      "intent": "Accessible modal dialogs, form/paged dialogs, slide-over drawers, confirmation workflows with reason input, hover popovers, and activity/notification drawers",
+      "subpath": "@gewuyou/gkit-ui/overlays",
+      "entrySymbols": [
+        "Dialog",
+        "DialogContent",
+        "DialogBody",
+        "AppFormDialog",
+        "AppPagedDialog",
+        "AppDrawer",
+        "ConfirmDialog",
+        "useConfirm",
+        "useConfirmWithReason",
+        "AppActionTooltip",
+        "AppHoverPopover",
+        "ActivityQueueDrawer",
+        "AppNotificationDrawer"
+      ],
+      "useWhen": [
+        "Prompting for user confirmation, reason-gated destructive actions, structured modal forms, or detail drawers",
+        "Providing accessible mouse/keyboard action tooltips without native title= attributes"
+      ],
+      "doNotUseWhen": [
+        "Using window.alert, window.confirm, window.prompt, or raw HTML <dialog>/popover attributes",
+        "Mounting raw @radix-ui/react-dialog or @radix-ui/react-tooltip directly in consumer modules"
+      ],
+      "neverHandRoll": [
+        "Custom fixed inset-0 backdrop modals or drawers without shortcut-boundary isolation and focus reveal",
+        "Native title= tooltips on icon buttons instead of AppActionTooltip or Tooltip"
+      ],
+      "relatedCapabilities": [
+        "forms-and-inputs",
+        "navigation-menus-and-command-palette"
+      ],
+      "recipe": "modal-and-form-flow",
+      "checks": [
+        "ui",
+        "a11y",
+        "dialog-feedback",
+        "native-overlay"
+      ],
+      "skill": "gkit-forms-and-overlays"
+    },
+    {
+      "id": "forms-and-inputs",
+      "domain": "Forms",
+      "intent": "Bounded selects, searchable comboboxes, date/datetime range pickers, numeric inputs, scrubbers, tag/key-value/schema editors, dropzones, and accessible validation feedback",
+      "subpath": "@gewuyou/gkit-ui/forms",
+      "entrySymbols": [
+        "FormField",
+        "AppSelect",
+        "AppCombobox",
+        "AppDateRangePicker",
+        "AppDateTimeRangePicker",
+        "AppTimeInput",
+        "AppNumericInput",
+        "NumberScrubberInput",
+        "AppCheckbox",
+        "AppRadioGroup",
+        "AppSlider",
+        "AppTagInput",
+        "AppKeyValueEditor",
+        "AppSchemaForm",
+        "AppDropzone",
+        "AppFormValidationFeedback",
+        "AppResizableTextarea",
+        "AppInlineEditInput",
+        "StickyFormSaveBar",
+        "SettingSwitchList",
+        "Input",
+        "Textarea",
+        "Switch"
+      ],
+      "useWhen": [
+        "Building structured forms, settings panels, date-time range filters, JSON-schema-driven configuration editors, or file upload zones",
+        "Surfacing blocking form validation reasons next to fields and summaries without silently disabling submit buttons"
+      ],
+      "doNotUseWhen": [
+        "Using raw HTML <select>, <input type='checkbox|date|datetime-local|range|file'> in consumer views",
+        "Rendering <AppSelect> without an explicit layout='compact' | 'field' | 'inline' prop"
+      ],
+      "neverHandRoll": [
+        "Custom calendar popovers, datetime range presets, or numeric text-to-number parsing wrappers",
+        "Silently disabled submit buttons without visible AppFormValidationFeedback"
+      ],
+      "relatedCapabilities": [
+        "dialogs-and-overlays",
+        "adaptive-filters-and-saved-views"
+      ],
+      "recipe": "modal-and-form-flow",
+      "checks": [
+        "select-layout",
+        "form-validation",
+        "ui",
+        "a11y"
+      ],
+      "skill": "gkit-forms-and-overlays"
+    },
+    {
+      "id": "navigation-menus-and-command-palette",
+      "domain": "Navigation",
+      "intent": "Deterministic action menus, right-click and touch long-press context menus, keyboard command palette, segmented controls, tree views, and tab strips",
+      "subpath": "@gewuyou/gkit-ui/primitives",
+      "entrySymbols": [
+        "AppActionMenu",
+        "AppContextMenu",
+        "useTouchLongPressContextMenu",
+        "AppCommandPalette",
+        "useCommandPaletteShortcut",
+        "AppSegmentedControl",
+        "AppTreeView",
+        "WorkbenchTabStrip",
+        "DropdownMenu",
+        "Tabs",
+        "ViewModeToggle",
+        "SkipLink"
+      ],
+      "useWhen": [
+        "Adding button-triggered action menus, object right-click/long-press context menus, Mod+K command palettes, or hierarchical tree navigation",
+        "Switching between mutually exclusive view modes or workbench tabs"
+      ],
+      "doNotUseWhen": [
+        "Overriding native browser context menus on editable inputs, selected prose, or plain links",
+        "Nesting interactive buttons inside tab or menu trigger buttons"
+      ],
+      "neverHandRoll": [
+        "Custom pointer-position context menus or manual Mod+K modal search overlays",
+        "Ad-hoc menu section sorting instead of MenuAction group/order helpers"
+      ],
+      "relatedCapabilities": [
+        "workbench-shell-and-tabs",
+        "dialogs-and-overlays"
+      ],
+      "recipe": "split-canvas-studio",
+      "checks": [
+        "a11y",
+        "interaction",
+        "native-overlay"
+      ],
+      "skill": "gkit-foundation-and-shell"
+    },
+    {
+      "id": "feedback-status-and-loading",
+      "domain": "Feedback",
+      "intent": "Toasts, inline error diagnostics, full-page status views, error boundaries, empty states, anti-flash skeleton sections, progress meters, conflict banners, and release update dialogs",
+      "subpath": "@gewuyou/gkit-ui/primitives",
+      "entrySymbols": [
+        "ToastProvider",
+        "useToastActions",
+        "AppErrorFeedback",
+        "AppErrorBoundary",
+        "StatusPage",
+        "EmptyState",
+        "Skeleton",
+        "AppSkeletonSection",
+        "AppDataLoading",
+        "AppConflictBanner",
+        "AppDraftToolbar",
+        "AppMeter",
+        "AppStageProgress",
+        "AppStatCard",
+        "AppIdentifier",
+        "AppOverflowText",
+        "AppMarqueeText",
+        "AppCardCornerRibbon",
+        "AppResponsivePage",
+        "AppAdaptivePageHeader",
+        "AppReleaseUpdateDialog",
+        "Button",
+        "Badge",
+        "Card"
+      ],
+      "useWhen": [
+        "Presenting loading skeletons paired with useDeferredPending, centered empty states, localized error feedback with copyable request IDs, or standalone 403/404/500 status pages",
+        "Displaying abbreviated UUID/hash identifiers with hover/keyboard/copy access via AppIdentifier"
+      ],
+      "doNotUseWhen": [
+        "Using ad-hoc animate-pulse divs instead of <Skeleton data-slot='skeleton'>",
+        "Showing raw backend error strings in toast notifications or replacing retained content with full-page errors on background refresh"
+      ],
+      "neverHandRoll": [
+        "Custom toast queues, ad-hoc animate-pulse placeholders, or middle-truncated ID helpers",
+        "Inline CSS :active or Tailwind active:scale-* button press styles"
+      ],
+      "relatedCapabilities": [
+        "data-table-workbench",
+        "realtime-and-live-refresh"
+      ],
+      "recipe": "realtime-live-list",
+      "checks": [
+        "skeleton",
+        "interaction",
+        "button-layout",
+        "identifiers",
+        "i18n"
+      ],
+      "skill": "gkit-foundation-and-shell"
+    },
+    {
+      "id": "media-inspection-and-crop",
+      "domain": "Media",
+      "intent": "Zoomable/pannable media canvas, split-curtain comparison, pin-annotated compare lightbox, D65 calibrated backdrops, and zero-dependency avatar crop dialog",
+      "subpath": "@gewuyou/gkit-ui/media",
+      "entrySymbols": [
+        "MediaViewportCanvas",
+        "SplitCurtainCompare",
+        "AppCompareLightbox",
+        "AppBackdropSwitcher",
+        "AppAvatarCropDialog"
+      ],
+      "useWhen": [
+        "Inspecting high-resolution images/sprites with calibrated neutral D65 backdrops, before/after split-curtain compare, or spatial pin review",
+        "Cropping square/circle user or entity avatars client-side into Blobs without external cropper libraries"
+      ],
+      "doNotUseWhen": [
+        "Rendering ordinary thumbnail icons or static decorative illustrations",
+        "Using media backdrops without importing @gewuyou/gkit-ui/media/styles.css"
+      ],
+      "neverHandRoll": [
+        "Custom wheel-zoom/pan canvas listeners or HTML5 canvas avatar croppers",
+        "Hardcoded checkerboard or neutral backdrop hex colors outside media/styles.css"
+      ],
+      "relatedCapabilities": [
+        "theme-tokens-and-personalization",
+        "workbench-shell-and-tabs"
+      ],
+      "recipe": null,
+      "checks": [
+        "design-tokens",
+        "theme-tokens",
+        "a11y"
+      ],
+      "skill": "gkit-media-charts-and-qa",
+      "optional": true
+    },
+    {
+      "id": "charts-editor-and-logs",
+      "domain": "Visualization",
+      "intent": "Accessible ECharts SVG wrapper with token palettes, lightweight code editor and split/unified text diff viewer, ANSI log viewer, safe Markdown renderer, and copyable code blocks",
+      "subpath": "@gewuyou/gkit-ui/charts",
+      "entrySymbols": [
+        "AppEChart",
+        "useChartPalette",
+        "createTimeSeriesOption"
+      ],
+      "useWhen": [
+        "Rendering token-synced SVG charts via @gewuyou/gkit-ui/charts (requires optional peer echarts >= 5.0.0)",
+        "Editing JSON/YAML/code with diagnostics via @gewuyou/gkit-ui/editor (AppCodeEditor, AppTextDiff) or streaming colored logs via AppAnsiLogViewer"
+      ],
+      "doNotUseWhen": [
+        "Bundling echarts eagerly into the main entry chunk instead of lazy-loading chart routes",
+        "Rendering untrusted raw HTML instead of AppMarkdown or sanitizeRichHtml"
+      ],
+      "neverHandRoll": [
+        "Direct echarts.init() wrappers lacking ResizeObserver, reduced-motion handling, and theme-change palette sync",
+        "Custom ANSI escape sequence regex parsers or hand-written line diff algorithms"
+      ],
+      "relatedCapabilities": [
+        "theme-tokens-and-personalization",
+        "feedback-status-and-loading"
+      ],
+      "recipe": null,
+      "checks": [
+        "performance-budget",
+        "design-tokens",
+        "a11y"
+      ],
+      "skill": "gkit-media-charts-and-qa",
+      "optional": true,
+      "peerDependencies": [
+        "echarts"
+      ]
+    },
+    {
+      "id": "realtime-and-live-refresh",
+      "domain": "Realtime",
+      "intent": "Zero-dependency Fetch SSE client with reconnect/backoff, scoped live-refresh coordinator, event-stream invalidation, and adaptive polling",
+      "subpath": "@gewuyou/gkit-ui/realtime",
+      "entrySymbols": [
+        "connectEventStream",
+        "createEventStream",
+        "LiveRefreshProvider",
+        "useScopedLiveRefresh",
+        "useEventStreamInvalidation",
+        "useAdaptivePollInterval"
+      ],
+      "useWhen": [
+        "Consuming authenticated Server-Sent Events (including custom headers unsupported by native EventSource) with online/offline recovery",
+        "Coordinating visibility-aware and interaction-safe background refreshes across active views"
+      ],
+      "doNotUseWhen": [
+        "Running one-shot request/response fetches (use requestJson from @gewuyou/gkit-ui/platform)",
+        "Polling aggressively in hidden tabs without visibility or backoff guards"
+      ],
+      "neverHandRoll": [
+        "Raw EventSource loops without backoff/watchdog or ad-hoc setInterval refresh timers scattered across pages"
+      ],
+      "relatedCapabilities": [
+        "feedback-status-and-loading",
+        "data-table-workbench"
+      ],
+      "recipe": "realtime-live-list",
+      "checks": [
+        "boundaries",
+        "browser-capability"
+      ],
+      "skill": "gkit-data-workbench"
+    },
+    {
+      "id": "theme-tokens-and-personalization",
+      "domain": "Theme",
+      "intent": "Three-layer CSS design tokens, WCAG AA/1.4.11 contrast math, palette derivation, scoped appearance overrides, and versioned personalization state with live preview and undo",
+      "subpath": "@gewuyou/gkit-ui/theme",
+      "entrySymbols": [
+        "auditThemeContrast",
+        "contrastRatio",
+        "deriveThemePalette",
+        "paletteToCssVars",
+        "createPersonalizationController",
+        "usePersonalizationController",
+        "createAppearanceBootstrapScript",
+        "applyAppearanceToElement"
+      ],
+      "useWhen": [
+        "Implementing light/dark/accent/calibrated-surface switching, custom accent color derivation, or isolated preview drawers",
+        "Auditing foreground/background contrast ratios programmatically in tests or governance checks"
+      ],
+      "doNotUseWhen": [
+        "Hardcoding raw hex/rgb/hsl colors or Tailwind palette classes (e.g. bg-blue-500) inside application components",
+        "Mutating :root styles directly during live preview instead of using <AppearanceScope>"
+      ],
+      "neverHandRoll": [
+        "Parallel color token tables outside tokens.css or custom WCAG luminance formulas",
+        "Custom localStorage theme bootstrap inline scripts"
+      ],
+      "relatedCapabilities": [
+        "provider-bootstrap",
+        "workbench-shell-and-tabs"
+      ],
+      "recipe": "split-canvas-studio",
+      "checks": [
+        "theme-tokens",
+        "design-tokens"
+      ],
+      "skill": "gkit-foundation-and-shell"
+    },
+    {
+      "id": "platform-shortcuts-format-and-qa",
+      "domain": "Platform & QA",
+      "intent": "Scoped keyboard shortcuts, draft/unsaved-changes protection, timezone-safe formatting, HTTP/error/asset/lock/access adapters, Playwright runtime/geometry/Axe QA helpers, and 24+ static governance checks",
+      "subpath": "@gewuyou/gkit-ui/platform",
+      "entrySymbols": [
+        "ShortcutProvider",
+        "useCommandBindings",
+        "useShortcutBoundary",
+        "AppShortcutDialog",
+        "UnsavedChangesProvider",
+        "useRegisterUnsavedChanges",
+        "useRouteScrollCoordinator",
+        "requestJson",
+        "ApiError",
+        "resolveApiErrorMessage",
+        "createLocaleRegistry",
+        "createAuthorizedAssetCache",
+        "evaluateAccessRequirement",
+        "withBrowserSessionLock",
+        "lazyWithChunkRecovery"
+      ],
+      "useWhen": [
+        "Wiring scoped keyboard shortcuts, unsaved-change guards, timezone-safe date/unit formatting (@gewuyou/gkit-ui/format), or Playwright runtime invariant & Axe checks (@gewuyou/gkit-ui/testing)",
+        "Running pre-build and post-build frontend governance checks via gkit check / gkit-check"
+      ],
+      "doNotUseWhen": [
+        "Calling bare Date.toLocaleString(), window.addEventListener('keydown') for app shortcuts, or direct browser fullscreen/notification APIs inside feature modules"
+      ],
+      "neverHandRoll": [
+        "Ad-hoc keydown listeners without modal shortcut boundaries",
+        "Local formatBytes/formatDuration/formatDateTime helpers or hardcoded regional timezones",
+        "Custom Playwright Axe/spill/touch-target/i18n-leak scripts duplicating @gewuyou/gkit-ui/testing"
+      ],
+      "relatedCapabilities": [
+        "provider-bootstrap",
+        "feedback-status-and-loading"
+      ],
+      "recipe": "playwright-qa-harness",
+      "checks": [
+        "datetime",
+        "browser-capability",
+        "identifiers",
+        "i18n",
+        "mock-exclusion"
+      ],
+      "skill": "gkit-media-charts-and-qa"
+    }
+  ]
+}

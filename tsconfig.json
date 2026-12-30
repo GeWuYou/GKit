@@ -14,7 +14,29 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@gewuyou/gkit-ui": ["./src/index.ts"],
+      "@gewuyou/gkit-ui/provider": ["./src/provider/index.ts"],
+      "@gewuyou/gkit-ui/primitives": ["./src/components/ui/index.ts"],
+      "@gewuyou/gkit-ui/forms": ["./src/forms/index.ts"],
+      "@gewuyou/gkit-ui/overlays": ["./src/overlays/index.ts"],
+      "@gewuyou/gkit-ui/release": ["./src/release/index.ts"],
+      "@gewuyou/gkit-ui/data": ["./src/components/data/index.ts"],
+      "@gewuyou/gkit-ui/shell": ["./src/components/shell/index.ts"],
+      "@gewuyou/gkit-ui/platform": ["./src/platform/index.ts"],
+      "@gewuyou/gkit-ui/hooks": ["./src/hooks/index.ts"],
+      "@gewuyou/gkit-ui/realtime": ["./src/realtime/index.ts"],
+      "@gewuyou/gkit-ui/theme": ["./src/theme/index.ts"],
+      "@gewuyou/gkit-ui/vite": ["./src/vite/index.ts"],
+      "@gewuyou/gkit-ui/checks": ["./src/checks/index.ts"],
+      "@gewuyou/gkit-ui/media": ["./src/media/index.ts"],
+      "@gewuyou/gkit-ui/format": ["./src/format/index.ts"],
+      "@gewuyou/gkit-ui/charts": ["./src/charts/index.ts"],
+      "@gewuyou/gkit-ui/editor": ["./src/editor/index.ts"],
+      "@gewuyou/gkit-ui/testing": ["./src/testing/index.ts"]
+    }
   },
-  "include": ["src", "tests", "scripts", "stories", "e2e"]
+  "include": ["src", "tests", "scripts", "stories", "e2e", "ai/recipes"]
 }

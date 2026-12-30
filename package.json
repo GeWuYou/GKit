@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "docs/standards",
     "LICENSE",
     "NOTICE",
     "README.md"
@@ -99,12 +100,20 @@
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
     },
+    "./ai": {
+      "types": "./dist/cli/discovery.d.ts",
+      "import": "./dist/cli/discovery.js"
+    },
+    "./ai/capability-map.json": "./dist/ai/capability-map.json",
+    "./ai/api-index.json": "./dist/ai/api-index.json",
+    "./ai/tokens-index.json": "./dist/ai/tokens-index.json",
     "./tokens.css": "./dist/tokens.css",
     "./styles.css": "./dist/styles.css",
     "./keyframes.css": "./dist/keyframes.css",
     "./package.json": "./package.json"
   },
   "bin": {
+    "gkit": "./dist/cli/index.js",
     "gkit-check": "./dist/checks/cli.js"
   },
   "sideEffects": [
@@ -119,11 +128,12 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.ts\" \"stories/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\"",
     "test": "vitest run",
     "governance": "node ./dist/checks/cli.js --config ./gkit.checks.json",
+    "check:ai": "bun run scripts/check-ai-artifacts.ts",
     "check:license": "bun run scripts/check-license.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "test:e2e": "playwright test",
-    "check:all": "bun run check:license && bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build && bun run governance"
+    "check:all": "bun run check:license && bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build && bun run check:ai && bun run governance"
   },
   "peerDependencies": {
     "@axe-core/playwright": ">=4.8.0",

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildAiArtifacts } from './build-ai-artifacts.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, 'dist')
@@ -19,13 +20,17 @@ for (const [srcRel, dstRel] of cssFiles) {
   fs.copyFileSync(srcPath, dstPath)
 }
 
-const cliPath = path.join(distDir, 'checks', 'cli.js')
-if (fs.existsSync(cliPath)) {
-  const content = fs.readFileSync(cliPath, 'utf8')
-  if (!content.startsWith('#!/usr/bin/env node')) {
-    fs.writeFileSync(cliPath, `#!/usr/bin/env node\n${content}`, 'utf8')
+for (const binRel of ['checks/cli.js', 'cli/index.js']) {
+  const cliPath = path.join(distDir, binRel)
+  if (fs.existsSync(cliPath)) {
+    const content = fs.readFileSync(cliPath, 'utf8')
+    if (!content.startsWith('#!/usr/bin/env node')) {
+      fs.writeFileSync(cliPath, `#!/usr/bin/env node\n${content}`, 'utf8')
+    }
+    fs.chmodSync(cliPath, 0o755)
   }
-  fs.chmodSync(cliPath, 0o755)
 }
 
-console.log('✓ Copied styles and prepared dist/checks/cli.js')
+buildAiArtifacts(root)
+
+console.log('✓ Copied styles, prepared CLI bins, and built AI artifacts')
