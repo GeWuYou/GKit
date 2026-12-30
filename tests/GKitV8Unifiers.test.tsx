@@ -630,12 +630,12 @@ describe('Group 4: Governance checks (glob, placeholder parity, CLI presets) & m
     expect(manualChunks('/app/node_modules/@radix-ui/react-checkbox/dist/index.mjs')).toBe('vendor-radix-core')
   })
 
-  it('declares v0.10.1 and ./shell, ./platform, ./provider, ./editor, ./forms, ./overlays, ./release subpath exports in package.json', () => {
+  it('declares v0.11.0 and ./shell, ./platform, ./provider, ./editor, ./forms, ./overlays, ./release subpath exports in package.json', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8')) as {
       version: string
       exports: Record<string, unknown>
     }
-    expect(pkg.version).toBe('0.10.1')
+    expect(pkg.version).toBe('0.11.0')
     expect(pkg.exports['./shell']).toBeDefined()
     expect(pkg.exports['./platform']).toBeDefined()
     expect(pkg.exports['./provider']).toBeDefined()
