@@ -16,6 +16,7 @@ export {
   type UnsavedChangesEntry,
   type UnsavedChangesGuard,
   type UnsavedChangesProviderProps,
+  type UnsavedChangesRisk,
 } from './unsavedChanges.js'
 export * from './shortcuts/index.js'
 export { BUSINESS_ID_SOURCE, extractRequestId, isBusinessId, newIdempotencyKey } from './identifiers.js'

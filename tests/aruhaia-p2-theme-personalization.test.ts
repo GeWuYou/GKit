@@ -90,7 +90,7 @@ describe('createPersonalizationController', () => {
     expect(controller.getSnapshot().state.presetId).toBe('sakura')
     expect(controller.getSnapshot().canUndo).toBe(true)
     expect(JSON.parse(map.get('test.personalization')!)).toMatchObject({
-      version: 1,
+      version: 2,
       state: { presetId: 'sakura' },
     })
 

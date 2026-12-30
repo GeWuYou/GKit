@@ -25,6 +25,7 @@ export {
   type AppAvatarCropDialogLabels,
   type AppAvatarCropDialogProps,
 } from './AppAvatarCropDialog.js'
+export { AppMediaFrame, type AppMediaFrameProps } from './AppMediaFrame.js'
 export {
   clampAvatarCropTransform,
   computeAvatarCoverScale,

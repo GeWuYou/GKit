@@ -37,3 +37,4 @@ export {
   type FormatDurationOptions,
   type FormatPercentOptions,
 } from './units.js'
+export { countGraphemes, truncateGraphemes, type TruncateGraphemesOptions } from './text.js'

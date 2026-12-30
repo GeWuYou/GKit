@@ -8,8 +8,15 @@ import {
   type DeriveThemePaletteOptions,
 } from './derivePalette.js'
 
-const STORAGE_SCHEMA_VERSION = 1
+const STORAGE_SCHEMA_VERSION = 2
 const DEFAULT_MAX_UNDO_DEPTH = 20
+
+export type PersonalizationSurfaceDepth = 'flat' | 'soft' | 'elevated'
+
+export interface PersonalizationImportResult {
+  readonly ok: boolean
+  readonly error?: string
+}
 
 export interface PersonalizationStorage {
   getItem(key: string): string | null
@@ -22,6 +29,7 @@ export interface PersonalizationPreset<TId extends string = string> {
   readonly label: string
   readonly lightAccent: string
   readonly darkAccent: string
+  readonly surfaceDepth?: PersonalizationSurfaceDepth
   readonly tokens?: Readonly<Record<string, string>>
 }
 
@@ -29,6 +37,7 @@ export interface PersonalizationState<TId extends string = string> {
   readonly presetId: TId
   readonly customLightAccent: string | null
   readonly customDarkAccent: string | null
+  readonly surfaceDepth?: PersonalizationSurfaceDepth
   readonly customTokens: Readonly<Record<string, string>>
 }
 
@@ -36,6 +45,7 @@ export interface PersonalizationPatch<TId extends string = string> {
   readonly presetId?: TId
   readonly customLightAccent?: string | null
   readonly customDarkAccent?: string | null
+  readonly surfaceDepth?: PersonalizationSurfaceDepth
   readonly customTokens?: Readonly<Record<string, string>>
 }
 
@@ -60,7 +70,10 @@ export interface PersonalizationControllerOptions<TId extends string = string> {
 export interface PersonalizationController<TId extends string = string> {
   getSnapshot(): PersonalizationSnapshot<TId>
   subscribe(listener: () => void): () => void
+  /** Applies a preset in full-style mode (materializing its presetId, surfaceDepth, and tokens). */
   setPreset(presetId: TId): void
+  /** Applies only the preset's accent colors while preserving current surfaceDepth and custom tokens. */
+  applyColorOnly(presetId: TId): void
   setCustomAccent(mode: 'light' | 'dark', hex: string | null): boolean
   update(patch: PersonalizationPatch<TId>): void
   startPreview(patch: PersonalizationPatch<TId>): void
@@ -68,6 +81,8 @@ export interface PersonalizationController<TId extends string = string> {
   cancelPreview(): void
   undo(): boolean
   reset(): void
+  exportConfig(): string
+  importConfig(rawJson: string): PersonalizationImportResult
   resolvePalette(mode: 'light' | 'dark', options?: DeriveThemePaletteOptions): DerivedThemePalette
 }
 
@@ -103,11 +118,20 @@ function sanitizeTokens(value: unknown): Readonly<Record<string, string>> {
   return out
 }
 
+function sanitizeSurfaceDepth(
+  value: unknown,
+  fallback: PersonalizationSurfaceDepth = 'soft',
+): PersonalizationSurfaceDepth {
+  if (value === 'flat' || value === 'soft' || value === 'elevated') return value
+  return fallback
+}
+
 function statesEqual<TId extends string>(a: PersonalizationState<TId>, b: PersonalizationState<TId>): boolean {
   if (
     a.presetId !== b.presetId ||
     a.customLightAccent !== b.customLightAccent ||
-    a.customDarkAccent !== b.customDarkAccent
+    a.customDarkAccent !== b.customDarkAccent ||
+    a.surfaceDepth !== b.surfaceDepth
   ) {
     return false
   }
@@ -140,7 +164,8 @@ export function createPersonalizationController<TId extends string = string>(
     presetId: fallbackPreset.id,
     customLightAccent: null,
     customDarkAccent: null,
-    customTokens: {},
+    surfaceDepth: fallbackPreset.surfaceDepth ?? 'soft',
+    customTokens: fallbackPreset.tokens ? { ...fallbackPreset.tokens } : {},
   }
 
   const storageKey = options.storageKey ?? 'gkit.personalization.v1'
@@ -153,23 +178,30 @@ export function createPersonalizationController<TId extends string = string>(
   const undoStack: PersonalizationState<TId>[] = []
   const listeners = new Set<() => void>()
 
+  function parseEnvelope(raw: string): PersonalizationState<TId> | null {
+    const parsed = JSON.parse(raw) as Partial<StoredEnvelope<TId>>
+    if (!parsed || (parsed.version !== 1 && parsed.version !== STORAGE_SCHEMA_VERSION) || !parsed.state) {
+      return null
+    }
+    const candidatePreset =
+      typeof parsed.state.presetId === 'string' && presetMap.has(parsed.state.presetId as TId)
+        ? (parsed.state.presetId as TId)
+        : defaultState.presetId
+    return {
+      presetId: candidatePreset,
+      customLightAccent: sanitizeOptionalHex(parsed.state.customLightAccent),
+      customDarkAccent: sanitizeOptionalHex(parsed.state.customDarkAccent),
+      surfaceDepth: sanitizeSurfaceDepth(parsed.state.surfaceDepth, defaultState.surfaceDepth),
+      customTokens: sanitizeTokens(parsed.state.customTokens),
+    }
+  }
+
   if (storage) {
     try {
       const raw = storage.getItem(storageKey)
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<StoredEnvelope<TId>>
-        if (parsed && parsed.version === STORAGE_SCHEMA_VERSION && parsed.state) {
-          const candidatePreset =
-            typeof parsed.state.presetId === 'string' && presetMap.has(parsed.state.presetId as TId)
-              ? (parsed.state.presetId as TId)
-              : defaultState.presetId
-          committedState = {
-            presetId: candidatePreset,
-            customLightAccent: sanitizeOptionalHex(parsed.state.customLightAccent),
-            customDarkAccent: sanitizeOptionalHex(parsed.state.customDarkAccent),
-            customTokens: sanitizeTokens(parsed.state.customTokens),
-          }
-        }
+        const migrated = parseEnvelope(raw)
+        if (migrated) committedState = migrated
       }
     } catch {
       storageFailed = true
@@ -228,11 +260,14 @@ export function createPersonalizationController<TId extends string = string>(
           : (normalizeHexColor(patch.customDarkAccent) ?? base.customDarkAccent)
     const nextTokens =
       patch.customTokens === undefined ? base.customTokens : { ...base.customTokens, ...patch.customTokens }
+    const nextDepth =
+      patch.surfaceDepth === undefined ? base.surfaceDepth : sanitizeSurfaceDepth(patch.surfaceDepth, base.surfaceDepth)
 
     return {
       presetId: nextPresetId,
       customLightAccent: nextLight,
       customDarkAccent: nextDark,
+      surfaceDepth: nextDepth,
       customTokens: nextTokens,
     }
   }
@@ -266,8 +301,25 @@ export function createPersonalizationController<TId extends string = string>(
       }
     },
     setPreset(presetId) {
-      if (!presetMap.has(presetId)) return
-      commitState({ ...committedState, presetId })
+      const preset = presetMap.get(presetId)
+      if (!preset) return
+      commitState({
+        presetId,
+        customLightAccent: null,
+        customDarkAccent: null,
+        surfaceDepth: preset.surfaceDepth ?? defaultState.surfaceDepth,
+        customTokens: preset.tokens ? { ...preset.tokens } : {},
+      })
+    },
+    applyColorOnly(presetId) {
+      const preset = presetMap.get(presetId)
+      if (!preset) return
+      commitState({
+        ...committedState,
+        presetId,
+        customLightAccent: null,
+        customDarkAccent: null,
+      })
     },
     setCustomAccent(mode, hex) {
       if (hex !== null && normalizeHexColor(hex) === null) {
@@ -309,6 +361,22 @@ export function createPersonalizationController<TId extends string = string>(
     },
     reset() {
       commitState(defaultState)
+    },
+    exportConfig() {
+      const payload: StoredEnvelope<TId> = { version: STORAGE_SCHEMA_VERSION, state: committedState }
+      return JSON.stringify(payload, null, 2)
+    },
+    importConfig(rawJson) {
+      try {
+        const imported = parseEnvelope(rawJson)
+        if (!imported) {
+          return { ok: false, error: 'Unsupported personalization schema version or missing state.' }
+        }
+        commitState(imported)
+        return { ok: true }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Invalid personalization JSON.' }
+      }
     },
     resolvePalette(mode, paletteOptions) {
       const active = snapshot.effectiveState

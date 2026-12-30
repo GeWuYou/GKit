@@ -40,3 +40,4 @@ export {
   type SplitWorkbenchHeaderControls,
 } from './AppSplitWorkbenchShell.js'
 export { SkipLink, type SkipLinkProps } from '../ui/SkipLink.js'
+export { AppSidePanelTransition, type AppSidePanelTransitionProps } from '../ui/AppSidePanelTransition.js'

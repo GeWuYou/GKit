@@ -20,11 +20,16 @@ export interface AppActionTooltipProps {
   side?: 'top' | 'right' | 'bottom' | 'left'
   delayMs?: number
   disabled?: boolean
+  /**
+   * When `true` (e.g. pinned help tooltips), pressing Escape while open consumes the event
+   * instead of bubbling to enclosing overlays/drawers. Defaults to `false` for descriptive action tooltips.
+   */
+  consumeEscape?: boolean
   className?: string
 }
 
 function isExpandedTrigger(el: Element | null): boolean {
-  return Boolean(el?.closest('[aria-expanded="true"]'))
+  return Boolean(el?.closest('[aria-expanded="true"], [data-state="open"]'))
 }
 
 function matchesFocusVisible(el: Element): boolean {
@@ -47,6 +52,7 @@ export function AppActionTooltip({
   side = 'top',
   delayMs = DEFAULT_ACTION_TOOLTIP_DELAY_MS,
   disabled = false,
+  consumeEscape = false,
   className,
 }: AppActionTooltipProps) {
   const [open, setOpen] = useState(false)
@@ -87,7 +93,13 @@ export function AppActionTooltip({
     const handleGlobalPointerDown = () => dismiss()
     const handleGlobalScroll = () => dismiss()
     const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss()
+      if (event.key === 'Escape') {
+        if (open && consumeEscape) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        dismiss()
+      }
     }
     const handleWindowBlur = () => dismiss()
 
@@ -102,7 +114,7 @@ export function AppActionTooltip({
       document.removeEventListener('keydown', handleGlobalKeyDown, true)
       window.removeEventListener('blur', handleWindowBlur)
     }
-  }, [open, pending, dismiss])
+  }, [open, pending, consumeEscape, dismiss])
 
   useEffect(() => clearShowTimer, [clearShowTimer])
 

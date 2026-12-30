@@ -11,7 +11,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 ```json
 {
   "dependencies": {
-    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.12.0/gewuyou-gkit-ui-0.12.0.tgz"
+    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.13.0/gewuyou-gkit-ui-0.13.0.tgz"
   }
 }
 ```
@@ -19,7 +19,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 Or install via Bun / npm:
 
 ```bash
-bun add https://github.com/GeWuYou/GKit/releases/download/v0.12.0/gewuyou-gkit-ui-0.12.0.tgz
+bun add https://github.com/GeWuYou/GKit/releases/download/v0.13.0/gewuyou-gkit-ui-0.13.0.tgz
 ```
 
 Every GitHub Release includes `gewuyou-gkit-ui-<version>.tgz`, `SHA256SUMS.txt`, and `release-manifest.json`.

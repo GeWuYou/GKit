@@ -94,3 +94,9 @@ export {
   type PersonalizationFontOption,
   type ThemePresetCardProps,
 } from '../components/personalization/index.js'
+export {
+  AppContentMask,
+  AppSpoilerText,
+  type AppContentMaskProps,
+  type AppSpoilerTextProps,
+} from '../components/ui/AppContentMask.js'

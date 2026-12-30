@@ -44,9 +44,11 @@ export {
   usePersonalizationController,
   type PersonalizationController,
   type PersonalizationControllerOptions,
+  type PersonalizationImportResult,
   type PersonalizationPatch,
   type PersonalizationPreset,
   type PersonalizationSnapshot,
   type PersonalizationState,
   type PersonalizationStorage,
+  type PersonalizationSurfaceDepth,
 } from './personalization.js'

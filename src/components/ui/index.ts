@@ -306,3 +306,5 @@ export {
   type AppNumericInputProps,
   type AppNumericInputRequiredProps,
 } from './AppNumericInput.js'
+export { AppContentMask, AppSpoilerText, type AppContentMaskProps, type AppSpoilerTextProps } from './AppContentMask.js'
+export { AppSidePanelTransition, type AppSidePanelTransitionProps } from './AppSidePanelTransition.js'
