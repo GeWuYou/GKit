@@ -2,17 +2,25 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useOptionalConfirm } from '../components/ui/ConfirmDialog.js'
 import { useWorkbenchUi } from '../provider/WorkbenchUiProvider.js'
 
+export type UnsavedChangesRisk = 'confirm' | 'auto-persist'
+
 export interface UnsavedChangesEntry {
   id: string
   label?: string
   message?: string | (() => string)
   discard?: () => void
+  /** Optional synchronous flush callback invoked on `pagehide` and before navigation checks. */
+  flush?: () => void
+  /** `'auto-persist'` flushes silently without blocking leave prompts; defaults to `'confirm'`. */
+  risk?: UnsavedChangesRisk
 }
 
 export interface RegisterUnsavedChangesOptions {
   label?: string
   message?: string | (() => string)
   discard?: () => void
+  flush?: () => void
+  risk?: UnsavedChangesRisk
 }
 
 export type UnsavedChangesGuard = () => boolean | Promise<boolean>
@@ -95,8 +103,17 @@ export function UnsavedChangesProvider({
       const label = options?.label
       const message = options?.message
       const discard = options?.discard
+      const flush = options?.flush
+      const risk = options?.risk
 
-      if (existing && existing.label === label && existing.message === message && existing.discard === discard) {
+      if (
+        existing &&
+        existing.label === label &&
+        existing.message === message &&
+        existing.discard === discard &&
+        existing.flush === flush &&
+        existing.risk === risk
+      ) {
         return
       }
 
@@ -105,6 +122,8 @@ export function UnsavedChangesProvider({
         ...(label !== undefined ? { label } : {}),
         ...(message !== undefined ? { message } : {}),
         ...(discard !== undefined ? { discard } : {}),
+        ...(flush !== undefined ? { flush } : {}),
+        ...(risk !== undefined ? { risk } : {}),
       }
       map.set(id, nextEntry)
       syncEntries()
@@ -118,14 +137,23 @@ export function UnsavedChangesProvider({
         return true
       }
 
+      for (const entry of targetEntries) {
+        entry.flush?.()
+      }
+
+      const blockingEntries = targetEntries.filter((entry) => entry.risk !== 'auto-persist')
+      if (blockingEntries.length === 0) {
+        return true
+      }
+
       let confirmed = false
       if (guard) {
         confirmed = Boolean(await guard())
       } else if (onConfirmRef.current) {
-        confirmed = Boolean(await onConfirmRef.current(targetEntries))
+        confirmed = Boolean(await onConfirmRef.current(blockingEntries))
       } else if (optionalConfirmRef.current) {
         const copy = messagesRef.current
-        const customMessage = resolveEntryMessage(targetEntries[0])
+        const customMessage = resolveEntryMessage(blockingEntries[0])
         confirmed = await optionalConfirmRef.current({
           title: copy.title,
           description: customMessage ?? copy.description,
@@ -134,12 +162,12 @@ export function UnsavedChangesProvider({
           danger: true,
         })
       } else if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        const customMessage = resolveEntryMessage(targetEntries[0])
+        const customMessage = resolveEntryMessage(blockingEntries[0])
         confirmed = window.confirm(customMessage ?? messagesRef.current.description)
       }
 
       if (confirmed) {
-        runDiscardHandlers(targetEntries)
+        runDiscardHandlers(blockingEntries)
       }
       return confirmed
     },
@@ -180,9 +208,25 @@ export function UnsavedChangesProvider({
   const isDirtyEntry = useCallback((id: string): boolean => entriesRef.current.has(id), [])
 
   const hasUnsavedChanges = dirtyEntries.length > 0
+  const hasBlockingUnsavedChanges = dirtyEntries.some((entry) => entry.risk !== 'auto-persist')
 
   useEffect(() => {
-    if (!warnOnBeforeUnload || !hasUnsavedChanges || typeof window === 'undefined') {
+    if (!hasUnsavedChanges || typeof window === 'undefined') {
+      return
+    }
+    const onPageHide = (): void => {
+      for (const entry of entriesRef.current.values()) {
+        entry.flush?.()
+      }
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+    }
+  }, [hasUnsavedChanges])
+
+  useEffect(() => {
+    if (!warnOnBeforeUnload || !hasBlockingUnsavedChanges || typeof window === 'undefined') {
       return
     }
 
@@ -195,7 +239,7 @@ export function UnsavedChangesProvider({
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload)
     }
-  }, [warnOnBeforeUnload, hasUnsavedChanges])
+  }, [warnOnBeforeUnload, hasBlockingUnsavedChanges])
 
   const value = useMemo<UnsavedChangesInternalContextValue>(
     () => ({
@@ -228,6 +272,8 @@ export function useRegisterUnsavedChanges(
   const label = typeof labelOrOptions === 'string' ? labelOrOptions : labelOrOptions?.label
   const message = typeof labelOrOptions === 'object' ? labelOrOptions?.message : undefined
   const discard = typeof labelOrOptions === 'object' ? labelOrOptions?.discard : undefined
+  const flush = typeof labelOrOptions === 'object' ? labelOrOptions?.flush : undefined
+  const risk = typeof labelOrOptions === 'object' ? labelOrOptions?.risk : undefined
 
   const discardRef = useRef(discard)
   discardRef.current = discard
@@ -236,13 +282,22 @@ export function useRegisterUnsavedChanges(
   }, [])
   const hasDiscard = typeof discard === 'function'
 
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  const stableFlush = useCallback(() => {
+    flushRef.current?.()
+  }, [])
+  const hasFlush = typeof flush === 'function'
+
   useEffect(() => {
     setEntry(id, dirty, {
       ...(label !== undefined ? { label } : {}),
       ...(message !== undefined ? { message } : {}),
       ...(hasDiscard ? { discard: stableDiscard } : {}),
+      ...(hasFlush ? { flush: stableFlush } : {}),
+      ...(risk !== undefined ? { risk } : {}),
     })
-  }, [setEntry, id, dirty, label, message, hasDiscard, stableDiscard])
+  }, [setEntry, id, dirty, label, message, hasDiscard, stableDiscard, hasFlush, stableFlush, risk])
 
   useEffect(() => {
     return () => {

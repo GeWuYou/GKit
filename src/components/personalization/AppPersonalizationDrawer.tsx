@@ -102,6 +102,7 @@ export function AppPersonalizationDrawer<TId extends string = string>({
       presetId: (fallbackPreset?.id ?? '') as TId,
       customLightAccent: null,
       customDarkAccent: null,
+      surfaceDepth: fallbackPreset?.surfaceDepth ?? 'soft',
       customTokens: {},
     }
 

@@ -44,6 +44,7 @@
       "entrySymbols": [
         "AppWorkbenchShell",
         "AppSplitWorkbenchShell",
+        "AppSidePanelTransition",
         "AppShellSidebar",
         "AppShellHeader",
         "useWorkbenchTabs",
@@ -212,6 +213,8 @@
         "useConfirmWithReason",
         "AppActionTooltip",
         "AppHoverPopover",
+        "AppContentMask",
+        "AppSpoilerText",
         "ActivityQueueDrawer",
         "AppNotificationDrawer"
       ],
@@ -406,7 +409,8 @@
         "SplitCurtainCompare",
         "AppCompareLightbox",
         "AppBackdropSwitcher",
-        "AppAvatarCropDialog"
+        "AppAvatarCropDialog",
+        "AppMediaFrame"
       ],
       "useWhen": [
         "Inspecting high-resolution images/sprites with calibrated neutral D65 backdrops, before/after split-curtain compare, or spatial pin review",
@@ -556,6 +560,7 @@
         "AppShortcutDialog",
         "UnsavedChangesProvider",
         "useRegisterUnsavedChanges",
+        "usePersistedDraft",
         "useRouteScrollCoordinator",
         "requestJson",
         "ApiError",

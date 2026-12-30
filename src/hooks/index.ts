@@ -48,6 +48,13 @@ export {
   type UseDraftStateOptions,
   type UseDraftStateResult,
 } from './useDraftState.js'
+export {
+  usePersistedDraft,
+  type DraftStorageLike,
+  type PersistedDraftStatus,
+  type UsePersistedDraftOptions,
+  type UsePersistedDraftResult,
+} from './usePersistedDraft.js'
 export { useStickToBottom, type UseStickToBottomOptions, type UseStickToBottomResult } from './useStickToBottom.js'
 export {
   useUploadQueue,

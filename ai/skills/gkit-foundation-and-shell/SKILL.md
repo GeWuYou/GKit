@@ -24,7 +24,7 @@ bunx gkit api recipe app-root-bootstrap
    - Import CSS in `src/index.css` in order: `@import 'tailwindcss';`, dark `@custom-variant`, `@import '@gewuyou/gkit-ui/tokens.css';`, `@import '@gewuyou/gkit-ui/styles.css';`, and `@source '../node_modules/@gewuyou/gkit-ui/dist';`.
 
 2. **Bounded Viewport Shells & Scroll Ownership (`@gewuyou/gkit-ui/shell`, `@gewuyou/gkit-ui/primitives`)**
-   - Use `<AppWorkbenchShell>` for standard operational consoles or `<AppSplitWorkbenchShell>` for canvas/editor workspaces.
+   - Use `<AppWorkbenchShell>` for standard operational consoles, `<AppSplitWorkbenchShell>` for canvas/editor workspaces, and `<AppSidePanelTransition>` for collapsible docked side panels.
    - Route every scroll container through `<AppScrollArea>` (pass `viewportClassName` when bounding height) and `<AppHorizontalScroll>` for single-row strips. Never create native `overflow-y-auto` scroll surfaces in pages.
    - Use `useWorkbenchTabs` + `<WorkbenchTabStrip>` for multi-tab navigation; never nest interactive `<button>` inside `<button>`.
    - Use `<AppResponsivePage measure="readable|content|wide|full">` once per top-level route view; never nest page-level `<AppResponsivePage>` inside child sub-routes.

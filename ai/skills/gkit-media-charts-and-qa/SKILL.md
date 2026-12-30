@@ -20,14 +20,14 @@ bunx gkit api recipe playwright-qa-harness
 
 1. **Media Inspection & Calibrated Backdrops (`@gewuyou/gkit-ui/media`)**
    - Import `@gewuyou/gkit-ui/media/styles.css` in `src/index.css` when using media components.
-   - Wrap color-critical inspection canvases in `<AppearanceScope surface="calibrated">` and use `<MediaViewportCanvas>`, `<SplitCurtainCompare>`, `<AppCompareLightbox>`, `<AppBackdropSwitcher>`, and `<AppAvatarCropDialog>`.
+   - Wrap color-critical inspection canvases in `<AppearanceScope surface="calibrated">` and use `<MediaViewportCanvas>`, `<SplitCurtainCompare>`, `<AppCompareLightbox>`, `<AppBackdropSwitcher>`, `<AppAvatarCropDialog>`, and `<AppMediaFrame>`.
 
 2. **Charts, Code Editors & Logs (`@gewuyou/gkit-ui/charts`, `@gewuyou/gkit-ui/editor`, `@gewuyou/gkit-ui/primitives`)**
    - Lazy-load chart views and render Apache ECharts through `<AppEChart>` + `useChartPalette` + `createTimeSeriesOption` (SVG renderer, reduced-motion aware, automatic theme sync). Keep `echarts` out of the main entry chunk.
    - Use `<AppCodeEditor>`, `<AppTextDiff>`, `<AppCodeBlock>`, `<AppAnsiLogViewer>`, and `<AppMarkdown>` instead of building custom editors, ANSI parsers, or unsafe HTML renderers.
 
 3. **Timezone-Safe Formatting (`@gewuyou/gkit-ui/format`)**
-   - Always format dates, relative times, durations, and byte sizes with `formatDateTime`, `formatDateOnly`, `formatTimeOnly`, `formatRelativeTime`, `formatDuration`, `formatElapsedSince`, `formatBytes`, `formatPercent`, and `useDisplayTimezone`.
+   - Always format dates, relative times, durations, byte sizes, and grapheme-safe text truncation with `formatDateTime`, `formatDateOnly`, `formatTimeOnly`, `formatRelativeTime`, `formatDuration`, `formatElapsedSince`, `formatBytes`, `formatPercent`, `countGraphemes`, `truncateGraphemes`, and `useDisplayTimezone`.
    - Never call bare `.toLocaleString()` / `new Intl.DateTimeFormat()` or hardcode regional timezone names in feature modules.
 
 4. **Playwright QA & Static Governance (`@gewuyou/gkit-ui/testing`, `gkit check`)**
