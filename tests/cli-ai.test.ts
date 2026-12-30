@@ -182,4 +182,46 @@ describe('GKit AI Discovery, Query, and Sync CLI', () => {
     expect(loc.warnings.length).toBe(1)
     expect(loc.warnings[0]).toContain('0.12.0')
   })
+
+  it('emits portable AGENTS-relative skill paths when invoked from a frontend subdirectory', () => {
+    const repoA = makeTempDir('gkit-monorepo-a-')
+    const repoB = makeTempDir('gkit-monorepo-b-')
+    const frontendA = path.join(repoA, 'frontend')
+    const frontendB = path.join(repoB, 'frontend')
+    fs.mkdirSync(frontendA, { recursive: true })
+    fs.mkdirSync(frontendB, { recursive: true })
+    fs.writeFileSync(path.join(repoA, 'AGENTS.md'), '# Monorepo\n', 'utf8')
+
+    const aiDir = path.join(fixtureOutDir, 'ai')
+    const skillsSource = path.join(fixtureOutDir, 'skills')
+
+    const synced = syncAiContext({
+      root: frontendA,
+      agentsFile: '../AGENTS.md',
+      skillsDir: '../.agents/skills',
+      aiDir,
+      skillsSource,
+    })
+    expect(synced.inSync).toBe(true)
+
+    const agentsContent = fs.readFileSync(path.join(repoA, 'AGENTS.md'), 'utf8')
+    expect(agentsContent).toContain('`.agents/skills/gkit-data-workbench/SKILL.md`')
+    expect(agentsContent).not.toContain(repoA)
+    expect(agentsContent).not.toMatch(/`\/[^`]*SKILL\.md`/)
+
+    // Copy synced AGENTS.md and .agents/ into a completely different root path (simulating CI runner)
+    fs.cpSync(path.join(repoA, 'AGENTS.md'), path.join(repoB, 'AGENTS.md'))
+    fs.cpSync(path.join(repoA, '.agents'), path.join(repoB, '.agents'), { recursive: true })
+
+    const ciCheck = syncAiContext({
+      root: frontendB,
+      agentsFile: '../AGENTS.md',
+      skillsDir: '../.agents/skills',
+      aiDir,
+      skillsSource,
+      checkOnly: true,
+    })
+    expect(ciCheck.inSync).toBe(true)
+    expect(ciCheck.drifts).toEqual([])
+  })
 })

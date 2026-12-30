@@ -131,6 +131,21 @@ export function mergeAgentsContent(existing: string | null, block: string): stri
   return `${existing}${sep}${block}\n`
 }
 
+function commonAncestorDir(a: string, b: string): string {
+  const resolvedA = path.resolve(a)
+  const resolvedB = path.resolve(b)
+  const partsA = resolvedA.split(path.sep)
+  const partsB = resolvedB.split(path.sep)
+  const shared: string[] = []
+  for (let i = 0; i < Math.min(partsA.length, partsB.length); i += 1) {
+    if (partsA[i] !== partsB[i]) break
+    shared.push(partsA[i]!)
+  }
+  if (shared.length === 0) return path.parse(resolvedA).root
+  const joined = shared.join(path.sep)
+  return joined || path.parse(resolvedA).root
+}
+
 function assertNoSymlinkComponents(targetPath: string, stopAt: string): void {
   const normStop = path.resolve(stopAt)
   let current = path.resolve(targetPath)
@@ -288,8 +303,8 @@ export function syncAiContext(options: SyncAiOptions = {}): SyncAiResult {
   const checkOnly = Boolean(options.checkOnly)
   const offline = Boolean(options.offline)
 
-  assertNoSymlinkComponents(resolvedAgents, root)
-  assertNoSymlinkComponents(resolvedSkills, root)
+  assertNoSymlinkComponents(resolvedAgents, commonAncestorDir(root, resolvedAgents))
+  assertNoSymlinkComponents(resolvedSkills, commonAncestorDir(root, resolvedSkills))
 
   const metadataMissing = !assets.capabilityMap && !assets.skillsDir
   if (checkOnly && offline && metadataMissing) {
@@ -302,14 +317,15 @@ export function syncAiContext(options: SyncAiOptions = {}): SyncAiResult {
   }
 
   const skillNames = listSourceSkillDirs(assets.skillsDir)
-  const relSkills = path.relative(root, resolvedSkills).replace(/\\/g, '/')
-  const skillsDisplay = relSkills.startsWith('..') ? resolvedSkills : relSkills
+  const relSkills = path.relative(path.dirname(resolvedAgents), resolvedSkills).replace(/\\/g, '/')
+  const skillsDisplay = relSkills || '.'
   const block = renderAiIndexBlock(assets, skillNames, skillsDisplay)
   const blockBytes = utf8ByteLength(block)
 
   const drifts: string[] = []
   const agentsExists = fs.existsSync(resolvedAgents)
-  const existingText = agentsExists ? fs.readFileSync(resolvedAgents, 'utf8') : null
+  const rawExistingText = agentsExists ? fs.readFileSync(resolvedAgents, 'utf8') : null
+  const existingText = rawExistingText === null ? null : rawExistingText.replace(/\r\n/g, '\n')
   const desiredText = mergeAgentsContent(existingText, block)
   const agentsChanged = !agentsExists || existingText !== desiredText
   if (agentsChanged) {
