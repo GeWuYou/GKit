@@ -55,6 +55,11 @@ import {
   type PerformanceBudgetViolation,
 } from './performanceBudget.js'
 import { checkResponsiveGovernance, type ResponsiveGovernanceOptions, type ResponsiveViolation } from './responsive.js'
+import {
+  checkRouteTabBudgetGovernance,
+  type RouteTabBudgetOptions,
+  type RouteTabBudgetViolation,
+} from './routeTabBudget.js'
 import { runScrollbarGovernance, type ScrollbarGovernanceOptions, type ScrollbarViolation } from './scrollbar.js'
 import {
   runSelectLayoutGovernance,
@@ -95,6 +100,7 @@ export type CheckName =
   | 'responsive'
   | 'form-validation'
   | 'auto-load'
+  | 'route-tab-budget'
 
 export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'scrollbar',
@@ -120,6 +126,7 @@ export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'responsive',
   'form-validation',
   'auto-load',
+  'route-tab-budget',
 ] as const
 
 export type GovernancePresetName = 'pre-build' | 'post-build' | 'all'
@@ -148,6 +155,7 @@ export const GOVERNANCE_PRESETS: Readonly<Record<GovernancePresetName, readonly 
     'responsive',
     'form-validation',
     'auto-load',
+    'route-tab-budget',
   ],
   'post-build': ['performance-budget', 'mock-exclusion'],
   all: ALL_CHECK_NAMES,
@@ -184,6 +192,7 @@ export interface GKitChecksConfig {
   responsive?: ResponsiveGovernanceOptions
   formValidation?: FormValidationGovernanceOptions
   autoLoad?: AutoLoadGovernanceOptions
+  routeTabBudget?: RouteTabBudgetOptions
 }
 
 export interface GKitChecksReport {
@@ -210,6 +219,7 @@ export interface GKitChecksReport {
   responsive: ResponsiveViolation[]
   formValidation: FormValidationViolation[]
   autoLoad: AutoLoadViolation[]
+  routeTabBudget: RouteTabBudgetViolation[]
   results: Record<CheckName, GovernanceCheckViolation[]>
   totalViolations: number
 }
@@ -309,6 +319,13 @@ async function runSingleCheck(
       )
     case 'auto-load':
       return checkAutoLoadGovernance(frontendRoot, mergeScopedOptions(sharedExempt, sharedFiles, config.autoLoad))
+    case 'route-tab-budget':
+      return checkRouteTabBudgetGovernance(
+        frontendRoot,
+        mergeScopedOptions(sharedExempt, sharedFiles, config.routeTabBudget, {
+          keyCategories: config.routeTabBudget?.keyCategories ?? config.i18n?.compactBudgets?.keyCategories,
+        }),
+      )
   }
 }
 
@@ -360,6 +377,7 @@ export async function runAllGovernanceChecks(
     responsive: results.responsive as ResponsiveViolation[],
     formValidation: results['form-validation'] as FormValidationViolation[],
     autoLoad: results['auto-load'] as AutoLoadViolation[],
+    routeTabBudget: results['route-tab-budget'] as RouteTabBudgetViolation[],
     results,
     totalViolations,
   }

@@ -1,6 +1,7 @@
 export { AppScrollArea, type AppScrollAreaProps } from './AppScrollArea.js'
 export { AppHorizontalScroll, type AppHorizontalScrollProps } from './AppHorizontalScroll.js'
 export { WorkbenchTabStrip, type WorkbenchTabItem, type WorkbenchTabStripProps } from './WorkbenchTabStrip.js'
+export { buildTabMenuActions, isWorkbenchTabClosable, type BuildTabMenuActionsOptions } from './workbenchTabMenu.js'
 export { AppPagination, buildPaginationTokens, type AppPaginationProps, type PageToken } from './AppPagination.js'
 export { AppSelect, EMPTY_SENTINEL, type AppSelectProps, type SelectLayout, type SelectOption } from './AppSelect.js'
 export { AppCheckbox, type AppCheckboxProps } from './AppCheckbox.js'
@@ -289,9 +290,19 @@ export { AppMarqueeText, type AppMarqueeTextProps, type MarqueeMotionMode } from
 export {
   AppDateTimeRangePicker,
   composeDateTimeIso,
+  formatDateTimeRangeLabel,
+  resolveDateTimeRangePreset,
   splitDateTimeIso,
   type AppDateTimeRangePickerProps,
   type DateTimeRangePreset,
   type DateTimeRangeTimezoneMode,
   type DateTimeRangeValue,
+  type FormatDateTimeRangeLabelOptions,
 } from './AppDateTimeRangePicker.js'
+export { CalendarMonthGrid, type CalendarMonthGridProps } from './CalendarMonthGrid.js'
+export {
+  AppNumericInput,
+  type AppNumericInputNullableProps,
+  type AppNumericInputProps,
+  type AppNumericInputRequiredProps,
+} from './AppNumericInput.js'

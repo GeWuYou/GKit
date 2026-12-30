@@ -14,6 +14,8 @@ export interface WorkbenchTabRecord {
   search?: string
   pinned?: boolean
   closable?: boolean
+  /** Prevents unpinning or closing this tab (e.g., permanent home/overview tabs). */
+  locked?: boolean
   dirty?: boolean
   meta?: Readonly<Record<string, unknown>>
 }
@@ -49,7 +51,7 @@ export type WorkbenchTabsAction =
   | { type: 'reset' }
 
 function isClosable(tab: WorkbenchTabRecord): boolean {
-  if (tab.pinned) return false
+  if (tab.pinned || tab.locked) return false
   return tab.closable ?? true
 }
 
@@ -147,6 +149,7 @@ export function createWorkbenchTabsReducer(options: WorkbenchTabsOptions = {}) {
             label: action.tab.label || existing.label,
             pinned: action.tab.pinned ?? existing.pinned,
             closable: action.tab.closable ?? existing.closable,
+            locked: action.tab.locked ?? existing.locked,
             dirty: action.tab.dirty ?? existing.dirty,
           }
           return {
@@ -163,7 +166,8 @@ export function createWorkbenchTabsReducer(options: WorkbenchTabsOptions = {}) {
           ...action.tab,
           id,
           pinned: Boolean(action.tab.pinned),
-          closable: action.tab.closable ?? !action.tab.pinned,
+          locked: Boolean(action.tab.locked),
+          closable: action.tab.closable ?? (!action.tab.pinned && !action.tab.locked),
           dirty: Boolean(action.tab.dirty),
         }
 
@@ -275,7 +279,8 @@ export function createWorkbenchTabsReducer(options: WorkbenchTabsOptions = {}) {
       }
 
       case 'togglePin': {
-        if (!state.tabs.some((t) => t.id === action.id)) return state
+        const target = state.tabs.find((t) => t.id === action.id)
+        if (!target || target.id === homeTab?.id || target.locked === true) return state
         const next = orderTabs(
           state.tabs.map((t) =>
             t.id === action.id ? { ...t, pinned: !t.pinned, closable: t.pinned ? true : false } : t,
@@ -294,7 +299,7 @@ export function createWorkbenchTabsReducer(options: WorkbenchTabsOptions = {}) {
       case 'reconcile': {
         const allowed = new Set<string>(action.allowedIds)
         if (homeTab) allowed.add(homeTab.id)
-        const next = state.tabs.filter((t) => t.pinned || allowed.has(t.id))
+        const next = state.tabs.filter((t) => t.pinned || t.locked || allowed.has(t.id))
         if (next.length === state.tabs.length) return state
         const activeStillPresent = state.activeId !== null && next.some((t) => t.id === state.activeId)
         return {

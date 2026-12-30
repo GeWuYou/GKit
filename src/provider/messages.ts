@@ -51,6 +51,7 @@ export function mergeWorkbenchMessages(
     ansiLog: { ...base.ansiLog, ...override.ansiLog },
     savedViews: { ...base.savedViews, ...override.savedViews },
     dateTimeRange: { ...base.dateTimeRange, ...override.dateTimeRange },
+    personalization: { ...base.personalization, ...override.personalization },
   }
 }
 

@@ -422,3 +422,71 @@ export function calendarRange(startDay: string, endDay?: string, timeZone?: stri
     end: wallClockInstant(shiftCalendarDate(resolvedEndDay, 1), tz, { nonExistent: 'next' }),
   }
 }
+
+export interface ZonedDateTimeParts {
+  readonly year: number
+  readonly month: number
+  readonly day: number
+  readonly hour: number
+  readonly minute: number
+  readonly second: number
+}
+
+/**
+ * Extracts numeric calendar date and 24-hour wall-clock parts for `input` in `timeZone`
+ * (defaults to `browserTimezone()`). Returns `null` when `input` is nullish or invalid.
+ */
+export function getZonedDateTimeParts(input: DateInput, timeZone?: string): ZonedDateTimeParts | null {
+  const date = toValidDate(input)
+  if (!date) return null
+  const tz = resolveTimezone(timeZone) ?? browserTimezone()
+  if (tz === 'UTC') {
+    return {
+      year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1,
+      day: date.getUTCDate(),
+      hour: date.getUTCHours(),
+      minute: date.getUTCMinutes(),
+      second: date.getUTCSeconds(),
+    }
+  }
+  try {
+    return zonedWallClockAt(date.getTime(), tz)
+  } catch {
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      hour: date.getHours(),
+      minute: date.getMinutes(),
+      second: date.getSeconds(),
+    }
+  }
+}
+
+/**
+ * Returns a concise short timezone abbreviation (e.g. `'UTC'`, `'EST'`, `'GMT+8'`) for an IANA timezone.
+ */
+export function formatShortTimezoneName(timeZone: string, locale?: string): string {
+  const trimmed = timeZone.trim()
+  if (!trimmed || trimmed === 'UTC') return 'UTC'
+  const normalizedLocale = normalizeIntlLocale(locale)
+  const tz = resolveTimezone(trimmed)
+  if (tz) {
+    try {
+      const formatter = getCachedFormatter(`tzn:${normalizedLocale}:${tz}`, normalizedLocale, {
+        timeZone: tz,
+        timeZoneName: 'short',
+      })
+      const tzName = formatter
+        .formatToParts(new Date())
+        .find((p) => p.type === 'timeZoneName')
+        ?.value?.trim()
+      if (tzName && tzName.length <= 10) return tzName
+    } catch {
+      // Fallback below
+    }
+  }
+  const tail = trimmed.split('/').pop()?.replace(/_/g, ' ')
+  return tail && tail.length <= 10 ? tail : trimmed
+}

@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { useShortcutBoundary } from '../../platform/shortcuts/react.js'
+import { AppScrollArea } from './AppScrollArea.js'
 import { menuSections, type MenuAction } from './menuActions.js'
 import type { ContextMenuTarget } from './useTouchLongPressContextMenu.js'
 
@@ -75,9 +76,18 @@ export function AppContextMenu<T = unknown>({
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
   const [openSubKey, setOpenSubKey] = useState<string | null>(null)
   const [subSide, setSubSide] = useState<'right' | 'left'>('right')
+  const [subCoords, setSubCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
 
   const sections = useMemo(() => menuSections(actions), [actions])
   const isOpen = menu !== null && sections.length > 0
+  const openSubAction = useMemo(() => {
+    if (!openSubKey) return null
+    for (const section of sections) {
+      const match = section.actions.find((a) => a.key === openSubKey && a.children && a.children.length > 0)
+      if (match) return match
+    }
+    return null
+  }, [openSubKey, sections])
 
   useShortcutBoundary({
     id: `context-menu-${id}`,
@@ -218,6 +228,31 @@ export function AppContextMenu<T = unknown>({
     }
   }
 
+  useLayoutEffect(() => {
+    if (!openSubKey || !isOpen) return
+    const parentBtn = rootRef.current?.querySelector<HTMLButtonElement>(`button[data-action-key="${openSubKey}"]`)
+    const subEl = subMenuRef.current
+    if (!parentBtn) return
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 768
+    const parentRect = parentBtn.getBoundingClientRect()
+    const subRect = subEl?.getBoundingClientRect()
+    const subWidth = subRect && subRect.width > 0 ? subRect.width : 176
+    const subHeight = subRect && subRect.height > 0 ? subRect.height : 120
+
+    const preferredLeft =
+      subSide === 'right' && parentRect.right + 4 + subWidth <= vw - VIEWPORT_PADDING
+        ? parentRect.right + 4
+        : parentRect.left - subWidth - 4
+    const left = Math.max(VIEWPORT_PADDING, Math.min(preferredLeft, vw - subWidth - VIEWPORT_PADDING))
+
+    const preferredTop = parentRect.top - 4
+    const flippedTop =
+      preferredTop + subHeight > vh - VIEWPORT_PADDING ? parentRect.bottom + 4 - subHeight : preferredTop
+    const top = Math.max(VIEWPORT_PADDING, Math.min(flippedTop, vh - subHeight - VIEWPORT_PADDING))
+    setSubCoords({ left, top })
+  }, [openSubKey, isOpen, subSide, coords])
+
   useEffect(() => {
     if (!openSubKey) return
     const frame = requestAnimationFrame(() => {
@@ -236,125 +271,128 @@ export function AppContextMenu<T = unknown>({
       aria-label={label}
       data-slot="context-menu"
       style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
+      onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => handleMenuKeyDown(event, false)}
       className={cn(
-        'fixed z-[var(--app-z-popover)] min-w-[12rem] max-w-[calc(100vw-1rem)] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-1 text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion',
+        'fixed z-[var(--app-z-popover)] min-w-[12rem] max-w-[calc(100vw-1rem)] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion',
         className,
       )}
     >
-      {sections.map((section, sectionIndex) => (
-        <Fragment key={section.group.key}>
-          {sectionIndex > 0 && <div role="separator" className="-mx-1 my-1 h-px bg-[var(--app-border)]" />}
-          {section.actions.map((action) => {
-            const isDisabled = Boolean(action.disabled || action.busy)
-            const hasChildren = Boolean(action.children && action.children.length > 0)
-            const isSubOpen = hasChildren && openSubKey === action.key
+      <AppScrollArea viewportClassName="max-h-[calc(100dvh-1rem)] p-1">
+        {sections.map((section, sectionIndex) => (
+          <Fragment key={section.group.key}>
+            {sectionIndex > 0 && <div role="separator" className="-mx-1 my-1 h-px bg-[var(--app-border)]" />}
+            {section.actions.map((action) => {
+              const isDisabled = Boolean(action.disabled || action.busy)
+              const hasChildren = Boolean(action.children && action.children.length > 0)
+              const isSubOpen = hasChildren && openSubKey === action.key
 
-            return (
-              <div
-                key={action.key}
-                className="relative"
-                onPointerEnter={() => {
-                  if (hasChildren && !isDisabled) setOpenSubKey(action.key)
-                  else if (openSubKey && !hasChildren) setOpenSubKey(null)
-                }}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-action-layout="tile"
-                  data-action-key={action.key}
-                  disabled={isDisabled}
-                  aria-disabled={isDisabled || undefined}
-                  aria-busy={action.busy || undefined}
-                  aria-haspopup={hasChildren ? 'menu' : undefined}
-                  aria-expanded={hasChildren ? isSubOpen : undefined}
-                  onClick={() => {
-                    if (hasChildren) setOpenSubKey((prev) => (prev === action.key ? null : action.key))
-                    else triggerAction(action)
+              return (
+                <div
+                  key={action.key}
+                  className="relative"
+                  onPointerEnter={() => {
+                    if (hasChildren && !isDisabled) setOpenSubKey(action.key)
+                    else if (openSubKey && !hasChildren) setOpenSubKey(null)
                   }}
-                  onKeyDown={(event) => {
-                    if (hasChildren && (event.key === 'ArrowRight' || event.key === 'Enter')) {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      setOpenSubKey(action.key)
-                    }
-                  }}
-                  className={cn(
-                    'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs sm:text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50',
-                    action.destructive
-                      ? 'text-[var(--app-danger)] hover:bg-[var(--app-danger-soft)] focus-visible:bg-[var(--app-danger-soft)]'
-                      : 'text-[var(--app-fg)] hover:bg-[var(--app-primary-soft)] hover:text-[var(--app-primary-text)] focus-visible:bg-[var(--app-primary-soft)] focus-visible:text-[var(--app-primary-text)]',
-                  )}
                 >
-                  {renderMenuIcon(action)}
-                  <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                  {action.hint && (
-                    <span className="ml-auto pl-3 text-xs text-[var(--app-fg-muted)]">{action.hint}</span>
-                  )}
-                  {hasChildren && (
-                    <ChevronRight
-                      className="ml-auto h-3.5 w-3.5 shrink-0 text-[var(--app-fg-muted)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-
-                {isSubOpen && action.children && (
-                  <div
-                    ref={subMenuRef}
-                    role="menu"
-                    tabIndex={-1}
-                    aria-label={typeof action.label === 'string' ? action.label : action.key}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-action-layout="tile"
+                    data-action-key={action.key}
+                    disabled={isDisabled}
+                    aria-disabled={isDisabled || undefined}
+                    aria-busy={action.busy || undefined}
+                    aria-haspopup={hasChildren ? 'menu' : undefined}
+                    aria-expanded={hasChildren ? isSubOpen : undefined}
+                    onClick={() => {
+                      if (hasChildren) setOpenSubKey((prev) => (prev === action.key ? null : action.key))
+                      else triggerAction(action)
+                    }}
                     onKeyDown={(event) => {
-                      event.stopPropagation()
-                      handleMenuKeyDown(event, true)
+                      if (hasChildren && (event.key === 'ArrowRight' || event.key === 'Enter')) {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        setOpenSubKey(action.key)
+                      }
                     }}
                     className={cn(
-                      'absolute top-0 z-[var(--app-z-popover)] min-w-[11rem] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] p-1 text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion',
-                      subSide === 'right' ? 'left-full ml-1' : 'right-full mr-1',
+                      'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs sm:text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50',
+                      action.destructive
+                        ? 'text-[var(--app-danger)] hover:bg-[var(--app-danger-soft)] focus-visible:bg-[var(--app-danger-soft)]'
+                        : 'text-[var(--app-fg)] hover:bg-[var(--app-primary-soft)] hover:text-[var(--app-primary-text)] focus-visible:bg-[var(--app-primary-soft)] focus-visible:text-[var(--app-primary-text)]',
                     )}
                   >
-                    {menuSections(action.children).map((subSection, subIndex) => (
-                      <Fragment key={subSection.group.key}>
-                        {subIndex > 0 && <div role="separator" className="-mx-1 my-1 h-px bg-[var(--app-border)]" />}
-                        {subSection.actions.map((child) => {
-                          const childDisabled = Boolean(child.disabled || child.busy)
-                          return (
-                            <button
-                              key={child.key}
-                              type="button"
-                              role="menuitem"
-                              data-action-layout="tile"
-                              data-action-key={child.key}
-                              disabled={childDisabled}
-                              aria-disabled={childDisabled || undefined}
-                              aria-busy={child.busy || undefined}
-                              onClick={() => triggerAction(child)}
-                              className={cn(
-                                'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs sm:text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50',
-                                child.destructive
-                                  ? 'text-[var(--app-danger)] hover:bg-[var(--app-danger-soft)] focus-visible:bg-[var(--app-danger-soft)]'
-                                  : 'text-[var(--app-fg)] hover:bg-[var(--app-primary-soft)] hover:text-[var(--app-primary-text)] focus-visible:bg-[var(--app-primary-soft)] focus-visible:text-[var(--app-primary-text)]',
-                              )}
-                            >
-                              {renderMenuIcon(child)}
-                              <span className="min-w-0 flex-1 truncate">{child.label}</span>
-                              {child.hint && (
-                                <span className="ml-auto pl-3 text-xs text-[var(--app-fg-muted)]">{child.hint}</span>
-                              )}
-                            </button>
-                          )
-                        })}
-                      </Fragment>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </Fragment>
-      ))}
+                    {renderMenuIcon(action)}
+                    <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                    {action.hint && (
+                      <span className="ml-auto pl-3 text-xs text-[var(--app-fg-muted)]">{action.hint}</span>
+                    )}
+                    {hasChildren && (
+                      <ChevronRight
+                        className="ml-auto h-3.5 w-3.5 shrink-0 text-[var(--app-fg-muted)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                </div>
+              )
+            })}
+          </Fragment>
+        ))}
+      </AppScrollArea>
+
+      {openSubAction?.children && (
+        <div
+          ref={subMenuRef}
+          role="menu"
+          tabIndex={-1}
+          aria-label={typeof openSubAction.label === 'string' ? openSubAction.label : openSubAction.key}
+          style={{ left: `${subCoords.left}px`, top: `${subCoords.top}px` }}
+          onKeyDown={(event) => {
+            event.stopPropagation()
+            handleMenuKeyDown(event, true)
+          }}
+          className="fixed z-[var(--app-z-popover)] min-w-[11rem] max-w-[calc(100vw-1rem)] rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-raised)] text-[var(--app-fg)] shadow-[var(--app-shadow-floating)] focus:outline-none app-popover-motion"
+        >
+          <AppScrollArea viewportClassName="max-h-[calc(100dvh-1rem)] p-1">
+            {menuSections(openSubAction.children).map((subSection, subIndex) => (
+              <Fragment key={subSection.group.key}>
+                {subIndex > 0 && <div role="separator" className="-mx-1 my-1 h-px bg-[var(--app-border)]" />}
+                {subSection.actions.map((child) => {
+                  const childDisabled = Boolean(child.disabled || child.busy)
+                  return (
+                    <button
+                      key={child.key}
+                      type="button"
+                      role="menuitem"
+                      data-action-layout="tile"
+                      data-action-key={child.key}
+                      disabled={childDisabled}
+                      aria-disabled={childDisabled || undefined}
+                      aria-busy={child.busy || undefined}
+                      onClick={() => triggerAction(child)}
+                      className={cn(
+                        'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs sm:text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50',
+                        child.destructive
+                          ? 'text-[var(--app-danger)] hover:bg-[var(--app-danger-soft)] focus-visible:bg-[var(--app-danger-soft)]'
+                          : 'text-[var(--app-fg)] hover:bg-[var(--app-primary-soft)] hover:text-[var(--app-primary-text)] focus-visible:bg-[var(--app-primary-soft)] focus-visible:text-[var(--app-primary-text)]',
+                      )}
+                    >
+                      {renderMenuIcon(child)}
+                      <span className="min-w-0 flex-1 truncate">{child.label}</span>
+                      {child.hint && (
+                        <span className="ml-auto pl-3 text-xs text-[var(--app-fg-muted)]">{child.hint}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </Fragment>
+            ))}
+          </AppScrollArea>
+        </div>
+      )}
     </div>,
     document.body,
   )

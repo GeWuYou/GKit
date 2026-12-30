@@ -340,6 +340,7 @@ describe('GKit v0.10.0 manualChunks tiers, subpath barrels, AppDateTimeRangePick
     render(
       <WorkbenchProviders>
         <AppDateTimeRangePicker
+          variant="inline"
           value={{
             start: '2026-04-05T16:00:00.000Z',
             end: '2026-04-05T14:00:00.000Z',

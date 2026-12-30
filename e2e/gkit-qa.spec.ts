@@ -449,4 +449,50 @@ test.describe('GKit v0.9.0 Real-Browser QA Suite', () => {
     await page.keyboard.press('Escape')
     await expect(alertDlg).toBeHidden()
   })
+
+  test('v0.12 WorkbenchV12: 9-col scrollable ColumnSettings, single-row DateTimeRangePicker popover, tri-state sort + row & tab context menus', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(storyUrl('gkit-workbenchv12--default', 'light'))
+    await page.waitForSelector('[data-testid="qa-v12-range-wrap"]')
+
+    // 1. 9-column AppTableColumnSettings popover scrolls cleanly to 9th item ("Summary & Metadata")
+    await page.getByRole('button', { name: 'Columns' }).click()
+    const colViewport = page.locator('[role="dialog"] [data-radix-scroll-area-viewport]').first()
+    await expect(colViewport).toBeVisible()
+    expect(await colViewport.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    const ninthCol = page.getByRole('dialog').getByText('Summary & Metadata')
+    await ninthCol.scrollIntoViewIfNeeded()
+    await expect(ninthCol).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // 2. AppDateTimeRangePicker default popover renders single-row h-9 trigger (<= 42px) and applies preset
+    const rangeTrigger = page.locator('[data-testid="qa-v12-range-wrap"] button').first()
+    expect((await rangeTrigger.boundingBox())?.height ?? 999).toBeLessThanOrEqual(42)
+    await rangeTrigger.click()
+    await page.getByRole('button', { name: 'Last 24 hours' }).click()
+    await expect(page.getByTestId('qa-v12-range-status')).toContainText('2026-04-04T12:00:00.000Z')
+
+    // 3. AppDataTable tri-state sort cycling (Category asc -> desc -> resets to Time desc) + rowContextMenu
+    const catSort = page.locator('#storybook-root th').getByRole('button', { name: /Category/ })
+    await catSort.click()
+    await expect(page.getByTestId('qa-v12-sort-status')).toHaveText('category:asc')
+    await catSort.click()
+    await expect(page.getByTestId('qa-v12-sort-status')).toHaveText('category:desc')
+    await catSort.click()
+    await expect(page.getByTestId('qa-v12-sort-status')).toHaveText('time:desc')
+
+    await page.locator('#storybook-root tbody tr').first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Inspect event' }).click()
+    await expect(page.getByTestId('qa-v12-row-action')).toHaveText('inspect:evt-3')
+
+    // 4. WorkbenchTabStrip right-click context menu on an inactive tab ("Events")
+    await page
+      .getByTestId('qa-v12-tabs')
+      .getByRole('button', { name: 'Events', exact: true })
+      .click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Refresh view' }).click()
+    await expect(page.getByTestId('qa-v12-tab-status')).toHaveText('refresh:events')
+  })
 })

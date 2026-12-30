@@ -1,10 +1,17 @@
 import type { ReactNode } from 'react'
 import { CONTAINER_BREAKPOINTS } from '../../hooks/useContainerDensity.js'
+import type { DateRangePreset, DateRangeValue } from '../ui/AppDateRangePicker.js'
+import {
+  formatDateTimeRangeLabel,
+  type DateTimeRangePreset,
+  type DateTimeRangeTimezoneMode,
+  type DateTimeRangeValue,
+} from '../ui/AppDateTimeRangePicker.js'
 import type { MenuAction } from '../ui/menuActions.js'
 
 export type AdaptiveFilterTier = 'none' | 'inline' | 'compact-popover' | 'overflow-editor' | 'mobile-drawer'
 
-export type AdaptiveFilterControl = 'select' | 'multi-select' | 'text' | 'custom'
+export type AdaptiveFilterControl = 'select' | 'multi-select' | 'text' | 'date-range' | 'datetime-range' | 'custom'
 
 export type AdaptiveFilterValue = string | readonly string[] | null
 
@@ -46,25 +53,25 @@ export interface AdaptiveFilterField extends AdaptiveFilterFieldLike {
   readonly isActive?: (value: AdaptiveFilterValue) => boolean
   readonly formatValue?: (value: AdaptiveFilterValue) => string
   readonly renderField?: (context: AdaptiveFilterFieldRenderContext) => ReactNode
+  readonly dateTimePresets?: readonly DateTimeRangePreset[]
+  readonly defaultTimezoneMode?: DateTimeRangeTimezoneMode
+  readonly allowTimezoneToggle?: boolean
+  readonly showSeconds?: boolean
+  readonly datePresets?: readonly DateRangePreset[]
+  readonly minDate?: string
+  readonly maxDate?: string
+  readonly timeZone?: string
 }
 
 export interface AdaptiveFilterLayoutInput<T extends AdaptiveFilterFieldLike> {
   readonly fields: readonly T[]
-  /** Measured container width in px (<= 0 falls back to defaultWidth). */
   readonly containerWidth: number
-  /** Fallback width used before ResizeObserver emits (default 1024). */
   readonly defaultWidth?: number
-  /** Width reserved for leading/search/sorting/trailing controls in px. */
   readonly reservedWidth?: number
-  /** Optional measured width per field key in px. */
   readonly fieldWidths?: Readonly<Record<string, number>>
-  /** Gap between inline controls in px (default 12). */
   readonly gap?: number
-  /** Width of the overflow trigger button in px (default 44). */
   readonly overflowTriggerWidth?: number
-  /** Max inline fields cap (defaults to 3; 4 on spacious/wide >= 1280px). */
   readonly maxInline?: number
-  /** Compact container width threshold in px (defaults to CONTAINER_BREAKPOINTS.s = 640). */
   readonly compactThreshold?: number
 }
 
@@ -93,6 +100,35 @@ const CONTROL_WIDTH_ESTIMATES: Readonly<Record<string, number>> = {
   custom: 200,
   range: 288,
   'date-range': 248,
+  'datetime-range': 288,
+}
+
+export function serializeDateTimeRangeFilterValue(range: DateTimeRangeValue): string {
+  if (!range.start && !range.end) return ''
+  return `${range.start ?? ''}..${range.end ?? ''}${range.mode ? `|${range.mode}` : ''}`
+}
+
+export function parseDateTimeRangeFilterValue(
+  value: AdaptiveFilterValue,
+  defaultMode?: DateTimeRangeTimezoneMode,
+): DateTimeRangeValue {
+  if (typeof value !== 'string' || !value.trim()) return { start: null, end: null, mode: defaultMode }
+  const trimmed = value.trim()
+  const pipeIdx = trimmed.lastIndexOf('|')
+  const suffix = pipeIdx >= 0 ? trimmed.slice(pipeIdx + 1).trim() : ''
+  const hasMode = suffix === 'utc' || suffix === 'local'
+  const [startRaw = '', endRaw = ''] = (hasMode ? trimmed.slice(0, pipeIdx) : trimmed).split('..')
+  return { start: startRaw.trim() || null, end: endRaw.trim() || null, mode: hasMode ? suffix : defaultMode }
+}
+
+export function serializeDateRangeFilterValue(range: DateRangeValue): string {
+  return !range.start && !range.end ? '' : `${range.start ?? ''}..${range.end ?? ''}`
+}
+
+export function parseDateRangeFilterValue(value: AdaptiveFilterValue): DateRangeValue {
+  if (typeof value !== 'string' || !value.trim()) return { start: null, end: null }
+  const [startRaw = '', endRaw = ''] = value.trim().split('..')
+  return { start: startRaw.trim() || null, end: endRaw.trim() || null }
 }
 
 export function estimateFilterFieldWidth(
@@ -100,14 +136,11 @@ export function estimateFilterFieldWidth(
   measuredWidths?: Readonly<Record<string, number>>,
 ): number {
   const measured = measuredWidths?.[field.key]
-  if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) {
-    return measured
-  }
+  if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) return measured
   if (typeof field.estimatedWidth === 'number' && Number.isFinite(field.estimatedWidth) && field.estimatedWidth > 0) {
     return field.estimatedWidth
   }
-  const control = field.control ?? 'select'
-  return CONTROL_WIDTH_ESTIMATES[control] ?? CONTROL_WIDTH_ESTIMATES.select
+  return CONTROL_WIDTH_ESTIMATES[field.control ?? 'select'] ?? CONTROL_WIDTH_ESTIMATES.select
 }
 
 export function sortFieldsByPriority<T extends AdaptiveFilterFieldLike>(fields: readonly T[]): readonly T[] {
@@ -119,10 +152,11 @@ export function sortFieldsByPriority<T extends AdaptiveFilterFieldLike>(fields: 
 }
 
 export function resolveEffectiveMaxInline(containerWidth: number, explicitMaxInline?: number): number {
-  if (explicitMaxInline !== undefined) {
-    return Math.max(0, Math.floor(explicitMaxInline))
-  }
-  return containerWidth >= CONTAINER_BREAKPOINTS.l ? 4 : 3
+  return explicitMaxInline !== undefined
+    ? Math.max(0, Math.floor(explicitMaxInline))
+    : containerWidth >= CONTAINER_BREAKPOINTS.l
+      ? 4
+      : 3
 }
 
 function buildLayoutResult<T extends AdaptiveFilterFieldLike>(
@@ -135,15 +169,14 @@ function buildLayoutResult<T extends AdaptiveFilterFieldLike>(
     tier,
     inlineFields,
     overflowFields,
-    inlineKeys: new Set(inlineFields.map((field) => field.key)),
-    overflowKeys: new Set(overflowFields.map((field) => field.key)),
+    inlineKeys: new Set(inlineFields.map((f) => f.key)),
+    overflowKeys: new Set(overflowFields.map((f) => f.key)),
     effectiveMaxInline,
   }
 }
 
 function fitsAllInline(widths: readonly number[], gap: number, available: number): boolean {
-  const totalNeeded = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
-  return totalNeeded <= available
+  return widths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, widths.length - 1) <= available
 }
 
 function packInlineFields<T extends AdaptiveFilterFieldLike>(
@@ -156,19 +189,15 @@ function packInlineFields<T extends AdaptiveFilterFieldLike>(
   const inlineFields: T[] = []
   const overflowFields: T[] = []
   let used = 0
-
-  for (let index = 0; index < sorted.length; index += 1) {
-    const field = sorted[index]
-    const width = widths[index]
-    const nextUsed = inlineFields.length > 0 ? used + gap + width : width
+  for (let i = 0; i < sorted.length; i += 1) {
+    const nextUsed = inlineFields.length > 0 ? used + gap + widths[i] : widths[i]
     if (inlineFields.length < effectiveMaxInline && nextUsed <= budgetWithTrigger) {
-      inlineFields.push(field)
+      inlineFields.push(sorted[i])
       used = nextUsed
     } else {
-      overflowFields.push(field)
+      overflowFields.push(sorted[i])
     }
   }
-
   return { inlineFields, overflowFields }
 }
 
@@ -179,62 +208,39 @@ function resolveMeasuredWidth(containerWidth: number, defaultWidth?: number): nu
 }
 
 function resolveOverflowTier(overflowCount: number): AdaptiveFilterTier {
-  if (overflowCount === 0) return 'inline'
-  return overflowCount <= 3 ? 'compact-popover' : 'overflow-editor'
+  return overflowCount === 0 ? 'inline' : overflowCount <= 3 ? 'compact-popover' : 'overflow-editor'
 }
 
-/**
- * Pure 4-tier progressive adaptive filter layout solver.
- *
- * - 0 fields -> `'none'`
- * - Compact container (`< 640px`) or zero-slot budget -> `'mobile-drawer'`
- * - All fields fit inline within cap & width -> `'inline'`
- * - 1..3 overflowed fields -> `'compact-popover'`
- * - >= 4 overflowed fields -> `'overflow-editor'`
- */
+/** Pure 4-tier progressive adaptive filter layout solver (`none` / `inline` / `compact-popover` / `overflow-editor` / `mobile-drawer`). */
 export function computeAdaptiveFilterLayout<T extends AdaptiveFilterFieldLike>(
   input: AdaptiveFilterLayoutInput<T>,
 ): AdaptiveFilterLayoutResult<T> {
   if (input.fields.length === 0) return buildLayoutResult('none', [], [], 0)
-
   const compactThreshold = input.compactThreshold ?? CONTAINER_BREAKPOINTS.s
   const gap = input.gap ?? DEFAULT_GAP
   const overflowTriggerWidth = input.overflowTriggerWidth ?? DEFAULT_OVERFLOW_TRIGGER_WIDTH
   const reservedWidth = Math.max(0, input.reservedWidth ?? 0)
   const measuredWidth = resolveMeasuredWidth(input.containerWidth, input.defaultWidth)
-
   const sorted = sortFieldsByPriority(input.fields)
   const effectiveMaxInline = resolveEffectiveMaxInline(measuredWidth, input.maxInline)
-
-  if (effectiveMaxInline === 0) {
-    return buildLayoutResult('mobile-drawer', [], sorted, effectiveMaxInline)
-  }
-
+  if (effectiveMaxInline === 0) return buildLayoutResult('mobile-drawer', [], sorted, effectiveMaxInline)
   if (measuredWidth < compactThreshold) {
-    if (sorted.length === 1) {
-      return buildLayoutResult('inline', sorted, [], effectiveMaxInline)
-    }
-    return buildLayoutResult('mobile-drawer', [sorted[0]], sorted.slice(1), effectiveMaxInline)
+    return sorted.length === 1
+      ? buildLayoutResult('inline', sorted, [], effectiveMaxInline)
+      : buildLayoutResult('mobile-drawer', [sorted[0]], sorted.slice(1), effectiveMaxInline)
   }
-
   const available = Math.max(0, measuredWidth - reservedWidth)
   const widths = sorted.map((field) => estimateFilterFieldWidth(field, input.fieldWidths))
-
   if (sorted.length <= effectiveMaxInline && fitsAllInline(widths, gap, available)) {
     return buildLayoutResult('inline', sorted, [], effectiveMaxInline)
   }
-
   const budgetWithTrigger = Math.max(0, available - overflowTriggerWidth - gap)
   const { inlineFields, overflowFields } = packInlineFields(sorted, widths, effectiveMaxInline, gap, budgetWithTrigger)
-
   if (inlineFields.length === 0) {
-    if (available < MIN_DESKTOP_INLINE_BUDGET) {
-      return buildLayoutResult('mobile-drawer', [], sorted, effectiveMaxInline)
-    }
+    if (available < MIN_DESKTOP_INLINE_BUDGET) return buildLayoutResult('mobile-drawer', [], sorted, effectiveMaxInline)
     inlineFields.push(sorted[0])
     overflowFields.splice(0, overflowFields.length, ...sorted.slice(1))
   }
-
   return buildLayoutResult(resolveOverflowTier(overflowFields.length), inlineFields, overflowFields, effectiveMaxInline)
 }
 
@@ -262,42 +268,65 @@ export function filterFieldsByQuery<
   const needle = query.trim().toLocaleLowerCase()
   if (!needle) return fields
   return fields.filter(
-    (field) =>
-      field.label.toLocaleLowerCase().includes(needle) ||
-      field.key.toLocaleLowerCase().includes(needle) ||
-      (field.group?.toLocaleLowerCase().includes(needle) ?? false),
+    (f) =>
+      f.label.toLocaleLowerCase().includes(needle) ||
+      f.key.toLocaleLowerCase().includes(needle) ||
+      (f.group?.toLocaleLowerCase().includes(needle) ?? false),
   )
 }
 
 export function getAdaptiveFilterResetValue(field: AdaptiveFilterField): AdaptiveFilterValue {
-  if (field.defaultValue !== undefined) return field.defaultValue
-  return field.control === 'multi-select' ? [] : ''
+  return field.defaultValue !== undefined ? field.defaultValue : field.control === 'multi-select' ? [] : ''
 }
 
 export function areAdaptiveFilterValuesEqual(left: AdaptiveFilterValue, right: AdaptiveFilterValue): boolean {
   if (left === right) return true
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((item, idx) => item === right[idx])
-  }
-  return false
+  return (
+    Array.isArray(left) &&
+    Array.isArray(right) &&
+    left.length === right.length &&
+    left.every((item, i) => item === right[i])
+  )
 }
 
 export function isAdaptiveFilterActive(field: AdaptiveFilterField, value: AdaptiveFilterValue): boolean {
   if (field.isActive) return field.isActive(value)
   const reset = getAdaptiveFilterResetValue(field)
-  if (areAdaptiveFilterValuesEqual(value, reset)) return false
-  if (value === null || value === undefined) return false
+  if (areAdaptiveFilterValuesEqual(value, reset) || value === null || value === undefined) return false
+  if (field.control === 'datetime-range') {
+    const parsed = parseDateTimeRangeFilterValue(value, field.defaultTimezoneMode)
+    return Boolean(parsed.start || parsed.end)
+  }
+  if (field.control === 'date-range') {
+    const parsed = parseDateRangeFilterValue(value)
+    return Boolean(parsed.start || parsed.end)
+  }
   if (typeof value === 'string') return value.trim().length > 0
-  if (Array.isArray(value)) return value.length > 0
-  return false
+  return Array.isArray(value) && value.length > 0
 }
 
 export function formatAdaptiveFilterValue(field: AdaptiveFilterField, value: AdaptiveFilterValue): string {
   if (field.formatValue) return field.formatValue(value)
   if (value === null || value === undefined) return ''
+  if (field.control === 'datetime-range' && typeof value === 'string') {
+    const parsed = parseDateTimeRangeFilterValue(value, field.defaultTimezoneMode)
+    return formatDateTimeRangeLabel(parsed, {
+      timeZone: field.timeZone,
+      presets: field.dateTimePresets,
+      includeTimezone: field.allowTimezoneToggle !== false && parsed.mode === 'utc',
+      includeSeconds: field.showSeconds,
+    })
+  }
+  if (field.control === 'date-range' && typeof value === 'string') {
+    const parsed = parseDateRangeFilterValue(value)
+    if (!parsed.start && !parsed.end) return ''
+    const matchedPreset = field.datePresets?.find(
+      (preset) => preset.range.start === parsed.start && preset.range.end === parsed.end,
+    )
+    return matchedPreset ? matchedPreset.label : `${parsed.start ?? '…'} – ${parsed.end ?? '…'}`
+  }
   if (typeof value === 'string') {
-    const matched = field.options?.find((opt) => opt.value === value)
-    return matched ? matched.label : value
+    return field.options?.find((opt) => opt.value === value)?.label ?? value
   }
   if (Array.isArray(value)) {
     return value
@@ -328,10 +357,8 @@ export function buildAdaptiveFilterResetPatch(
   fields: readonly AdaptiveFilterField[],
 ): Record<string, AdaptiveFilterValue> {
   const patch: Record<string, AdaptiveFilterValue> = {}
-  for (const field of fields) {
-    if (!field.disabled && isAdaptiveFilterActive(field, field.value)) {
-      patch[field.key] = getAdaptiveFilterResetValue(field)
-    }
+  for (const f of fields) {
+    if (!f.disabled && isAdaptiveFilterActive(f, f.value)) patch[f.key] = getAdaptiveFilterResetValue(f)
   }
   return patch
 }
@@ -341,11 +368,9 @@ export function buildAdaptiveFilterDiffPatch(
   draft: Readonly<Record<string, AdaptiveFilterValue>>,
 ): Record<string, AdaptiveFilterValue> {
   const patch: Record<string, AdaptiveFilterValue> = {}
-  for (const field of fields) {
-    const next = draft[field.key]
-    if (!field.disabled && next !== undefined && !areAdaptiveFilterValuesEqual(field.value, next)) {
-      patch[field.key] = next
-    }
+  for (const f of fields) {
+    const next = draft[f.key]
+    if (!f.disabled && next !== undefined && !areAdaptiveFilterValuesEqual(f.value, next)) patch[f.key] = next
   }
   return patch
 }
@@ -355,8 +380,7 @@ export function resolveVisibleActionGroupCount(
   density: 'compact' | 'comfortable' | 'spacious',
 ): number {
   const capacity = density === 'compact' ? 0 : density === 'spacious' ? 3 : 2
-  if (capacity === 0) return 0
-  return totalGroups <= capacity ? totalGroups : Math.max(0, capacity - 1)
+  return capacity === 0 ? 0 : totalGroups <= capacity ? totalGroups : Math.max(0, capacity - 1)
 }
 
 export interface AdaptiveFilterActionItem {
@@ -431,10 +455,7 @@ export function buildAdaptiveFilterResetDraft(
   currentDraft: Readonly<Record<string, AdaptiveFilterValue>>,
 ): Record<string, AdaptiveFilterValue> {
   return Object.fromEntries(
-    fields.map((field) => [
-      field.key,
-      field.disabled ? (currentDraft[field.key] ?? field.value) : getAdaptiveFilterResetValue(field),
-    ]),
+    fields.map((f) => [f.key, f.disabled ? (currentDraft[f.key] ?? f.value) : getAdaptiveFilterResetValue(f)]),
   )
 }
 

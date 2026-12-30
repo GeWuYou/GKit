@@ -88,7 +88,7 @@ export function AppTableColumnSettings<T>({
           )}
         </div>
 
-        <AppScrollArea className="max-h-[var(--app-table-column-popover-max-h)]">
+        <AppScrollArea viewportClassName="max-h-[var(--app-table-column-popover-max-h)]">
           <ul className="space-y-1 m-0 p-0 list-none pr-1">
             {controller.settingsItems.map((item) => (
               <li

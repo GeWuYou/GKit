@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { AppDataTable, type DataTableColumn, type DataTableRowKey } from '../src/index.js'
+import { AppDataTable, WorkbenchUiProvider, type DataTableColumn, type DataTableRowKey } from '../src/index.js'
 
 interface RowItem {
   id: string
@@ -295,7 +295,11 @@ describe('AppDataTable', () => {
       )
     }
 
-    render(<ExpandHarness />)
+    render(
+      <WorkbenchUiProvider>
+        <ExpandHarness />
+      </WorkbenchUiProvider>,
+    )
     const table = screen.getByRole('table')
 
     // Sortable column has aria-sort="ascending" and custom headerRender (uses sr-only hint instead of aria-description)

@@ -5,8 +5,10 @@ export interface DataTableColumn<T> {
   label: string
   /** Optional custom header renderer; falls back to `label`. */
   headerRender?: () => ReactNode
-  /** Mark column as sortable when paired with `AppDataTable` `sort` and `onSortChange`. */
+  /** Mark column as sortable when paired with `AppDataTable` `sort` and `onSortChange` / `onSortModelChange`. */
   sortable?: boolean
+  /** Initial sort direction when clicking an unsorted column. Defaults to `'asc'`. */
+  defaultSortDirection?: 'asc' | 'desc'
   /** Pinned or required columns cannot be hidden or reordered. */
   required?: boolean
   pinned?: boolean
@@ -40,6 +42,8 @@ export interface TableColumnSettingsController<T> {
 export interface UseTableColumnSettingsOptions {
   /** LocalStorage key prefix. Defaults to `'gkit.table-columns.v1.'`. */
   storagePrefix?: string
+  /** Omit pinned `'actions'`/`'action'` columns from `settingsItems` while keeping them in `visibleColumns`. */
+  hidePinnedActionsInSettings?: boolean
 }
 
 interface StoredColumnState {
@@ -73,25 +77,30 @@ function reconcileState<T>(
     colMap.set(col.key, { col, idx, pinned: isPinnedColumn(col, idx) })
   })
 
-  const leadingPinned: string[] = []
-  const trailingPinned: string[] = []
   const movableKeys: string[] = []
-
   columns.forEach((col, idx) => {
-    const pinned = isPinnedColumn(col, idx)
-    if (!pinned) {
+    if (!isPinnedColumn(col, idx)) {
       movableKeys.push(col.key)
-    } else if (col.key === 'actions' || idx === columns.length - 1) {
-      trailingPinned.push(col.key)
-    } else {
-      leadingPinned.push(col.key)
     }
   })
 
   const movableSet = new Set(movableKeys)
-  const savedMovable = raw.order.filter((k) => typeof k === 'string' && movableSet.has(k))
-  const missingMovable = movableKeys.filter((k) => !savedMovable.includes(k))
-  const order = [...leadingPinned, ...savedMovable, ...missingMovable, ...trailingPinned]
+  const seenSaved = new Set<string>()
+  const savedMovable: string[] = []
+  for (const k of raw.order) {
+    if (typeof k === 'string' && movableSet.has(k) && !seenSaved.has(k)) {
+      seenSaved.add(k)
+      savedMovable.push(k)
+    }
+  }
+  const missingMovable = movableKeys.filter((k) => !seenSaved.has(k))
+  const orderedMovable = [...savedMovable, ...missingMovable]
+
+  let movableCursor = 0
+  const order = columns.map((col, idx) => {
+    if (isPinnedColumn(col, idx)) return col.key
+    return orderedMovable[movableCursor++]!
+  })
 
   const savedVisibleSet = new Set(raw.visibleKeys.filter((k) => typeof k === 'string' && colMap.has(k)))
   const savedOrderSet = new Set(raw.order.filter((k) => typeof k === 'string'))
@@ -152,6 +161,7 @@ export function useTableColumnSettings<T>(
   options: UseTableColumnSettingsOptions = {},
 ): TableColumnSettingsController<T> {
   const storagePrefix = options.storagePrefix ?? DEFAULT_TABLE_COLUMN_STORAGE_PREFIX
+  const hidePinnedActionsInSettings = options.hidePinnedActionsInSettings ?? false
 
   const columnSchemaKey = useMemo(
     () => columns.map((c) => `${c.key}:${c.defaultHidden ? '0' : '1'}:${c.required || c.pinned ? 'p' : 'm'}`).join('|'),
@@ -244,6 +254,9 @@ export function useTableColumnSettings<T>(
       .map((key) => {
         const entry = colMeta.get(key)
         if (!entry) return null
+        if (hidePinnedActionsInSettings && entry.pinned && (key === 'actions' || key === 'action')) {
+          return null
+        }
         const movablePos = entry.pinned ? -1 : movableKeys.indexOf(key)
         return {
           key,
@@ -255,7 +268,7 @@ export function useTableColumnSettings<T>(
         }
       })
       .filter((item): item is TableColumnSettingItem => item !== null)
-  }, [colMeta, orderedKeys, visibleSet])
+  }, [colMeta, hidePinnedActionsInSettings, orderedKeys, visibleSet])
 
   const visibleColumns = useMemo<DataTableColumn<T>[]>(() => {
     return orderedKeys

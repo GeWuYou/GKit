@@ -53,9 +53,20 @@ export interface LocaleCatalogSpec {
   exportName?: string
 }
 
+export interface AdditionalLocaleCatalog {
+  /** Human-readable catalog group label included in parity diagnostics (e.g. `'runtimeMessages'`). */
+  label: string
+  /** Locale files compared pairwise within this catalog group. */
+  localeFiles: readonly LocaleCatalogSpec[]
+  /** Fail if any file in this catalog group does not exist. Defaults to `options.requireLocaleFiles ?? false`. */
+  requireLocaleFiles?: boolean
+}
+
 export interface I18nGovernanceOptions extends ScopedCheckOptions {
   /** Locale catalog files to parse statically via TS AST. Defaults to `zh-CN` & `en` under `src/locales/` if present. */
   localeFiles?: readonly LocaleCatalogSpec[]
+  /** Additional locale catalog groups audited for full key, placeholder, and value-locale parity. */
+  additionalCatalogs?: readonly AdditionalLocaleCatalog[]
   /** Fail if configured/default locale files do not exist. Defaults to `false`. */
   requireLocaleFiles?: boolean
   /** Check `{param}` placeholder parity across locale catalogs. Defaults to `true`. */
@@ -127,38 +138,38 @@ export function parseStaticLocaleCatalog(
   return extractStaticObjectLiteral(sf, exportName, resolvedPath ? { filePath: resolvedPath } : undefined)
 }
 
+interface CatalogCompareConfig {
+  checkPlaceholderParity: boolean
+  checkValueLocale: boolean
+  checkZhLatin: boolean
+  latinAllowlist: ReadonlySet<string>
+  catalogLabel?: string
+}
+
 function compareCatalogPair(
   baseSpec: LocaleCatalogSpec,
   baseObj: Record<string, unknown>,
   targetSpec: LocaleCatalogSpec,
   targetObj: Record<string, unknown>,
-  checkPlaceholderParity: boolean,
-  checkValueLocale: boolean,
-  checkZhLatin: boolean,
-  latinAllowlist: ReadonlySet<string>,
+  cfg: CatalogCompareConfig,
   violations: I18nViolation[],
 ): void {
   const baseFlat = flattenCatalog(baseObj)
   const targetFlat = flattenCatalog(targetObj)
   const allKeys = [...new Set([...Object.keys(baseFlat), ...Object.keys(targetFlat)])].sort()
   const label = `${baseSpec.path} <-> ${targetSpec.path}`
+  const prefix = cfg.catalogLabel ? `[${cfg.catalogLabel}] ` : ''
 
   for (const key of allKeys) {
     const hasBase = Object.prototype.hasOwnProperty.call(baseFlat, key)
     const hasTarget = Object.prototype.hasOwnProperty.call(targetFlat, key)
-    if (!hasBase) {
+    if (!hasBase || !hasTarget) {
+      const missingSpec = hasBase ? targetSpec : baseSpec
+      const presentSpec = hasBase ? baseSpec : targetSpec
       violations.push({
         rule: 'i18n-key-parity',
-        file: baseSpec.path,
-        message: `Missing key "${key}" in ${baseSpec.locale} (present in ${targetSpec.locale})`,
-      })
-      continue
-    }
-    if (!hasTarget) {
-      violations.push({
-        rule: 'i18n-key-parity',
-        file: targetSpec.path,
-        message: `Missing key "${key}" in ${targetSpec.locale} (present in ${baseSpec.locale})`,
+        file: missingSpec.path,
+        message: `${prefix}Missing key "${key}" in ${missingSpec.locale} (present in ${presentSpec.locale})`,
       })
       continue
     }
@@ -169,45 +180,44 @@ function compareCatalogPair(
       violations.push({
         rule: 'i18n-key-parity',
         file: label,
-        message: `Value type mismatch at "${key}" between ${baseSpec.locale} and ${targetSpec.locale}`,
+        message: `${prefix}Value type mismatch at "${key}" between ${baseSpec.locale} and ${targetSpec.locale}`,
       })
       continue
     }
 
     if (typeof vBase === 'string' && typeof vTarget === 'string') {
-      if (checkPlaceholderParity) {
+      if (cfg.checkPlaceholderParity) {
         const phBase = extractPlaceholders(vBase)
         const phTarget = extractPlaceholders(vTarget)
         if (phBase.join(',') !== phTarget.join(',')) {
           violations.push({
             rule: 'i18n-placeholder-parity',
             file: label,
-            message: `Placeholder mismatch at "${key}": ${baseSpec.locale} has [${phBase.join(', ')}], ${targetSpec.locale} has [${phTarget.join(', ')}]`,
+            message: `${prefix}Placeholder mismatch at "${key}": ${baseSpec.locale} has [${phBase.join(', ')}], ${targetSpec.locale} has [${phTarget.join(', ')}]`,
           })
         }
       }
 
-      if (checkValueLocale) {
-        const pairs: ReadonlyArray<readonly [LocaleCatalogSpec, string]> = [
+      if (cfg.checkValueLocale) {
+        for (const [spec, value] of [
           [baseSpec, vBase],
           [targetSpec, vTarget],
-        ]
-        for (const [spec, value] of pairs) {
+        ] as const) {
           if (value.trim().length === 0) {
             violations.push({
               rule: 'i18n-value-locale-parity',
               file: spec.path,
-              message: `Empty locale string at "${key}" in ${spec.locale}`,
+              message: `${prefix}Empty locale string at "${key}" in ${spec.locale}`,
             })
           }
           if (/^en\b/i.test(spec.locale) && CJK_RE.test(value)) {
             violations.push({
               rule: 'i18n-value-locale-parity',
               file: spec.path,
-              message: `Untranslated CJK text found in "${spec.locale}" at key "${key}"`,
+              message: `${prefix}Untranslated CJK text found in "${spec.locale}" at key "${key}"`,
             })
           }
-          if (checkZhLatin && /^zh\b/i.test(spec.locale)) {
+          if (cfg.checkZhLatin && /^zh\b/i.test(spec.locale)) {
             const stripped = value
               .replace(/\{\{?[^}]+\}?\}/g, '')
               .replace(/`[^`]+`/g, '')
@@ -215,13 +225,13 @@ function compareCatalogPair(
             if (
               stripped.length > 0 &&
               !CJK_RE.test(stripped) &&
-              !latinAllowlist.has(stripped) &&
+              !cfg.latinAllowlist.has(stripped) &&
               SENTENCE_LATIN_RE.test(stripped)
             ) {
               violations.push({
                 rule: 'i18n-value-locale-parity',
                 file: spec.path,
-                message: `Untranslated Latin prose found in "${spec.locale}" at key "${key}": "${value}"`,
+                message: `${prefix}Untranslated Latin prose found in "${spec.locale}" at key "${key}": "${value}"`,
               })
             }
           }
@@ -388,17 +398,29 @@ export function checkI18nSourceFile(
   return violations
 }
 
-export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanceOptions = {}): I18nViolation[] {
-  const violations: I18nViolation[] = []
-  const specs = options.localeFiles ?? DEFAULT_LOCALE_SPECS
+function loadAndAuditCatalogGroup(
+  frontendRoot: string,
+  specs: readonly LocaleCatalogSpec[],
+  requireLocaleFiles: boolean,
+  options: I18nGovernanceOptions,
+  latinAllowlist: ReadonlySet<string>,
+  violations: I18nViolation[],
+  catalogLabel?: string,
+): Array<{ spec: LocaleCatalogSpec; obj: Record<string, unknown> }> {
   const loaded: Array<{ spec: LocaleCatalogSpec; obj: Record<string, unknown> }> = []
-  const missingSpecs: LocaleCatalogSpec[] = []
+  const prefix = catalogLabel ? `[${catalogLabel}] ` : ''
 
   for (const spec of specs) {
     const rel = normalizeRelPath(spec.path)
     const abs = path.join(frontendRoot, rel)
     if (!fs.existsSync(abs)) {
-      missingSpecs.push(spec)
+      if (requireLocaleFiles) {
+        violations.push({
+          rule: 'i18n-key-parity',
+          file: rel,
+          message: `${prefix}Missing required locale file "${spec.path}" for locale "${spec.locale}"`,
+        })
+      }
       continue
     }
     const parsed = parseStaticLocaleCatalog(fs.readFileSync(abs, 'utf8'), rel, spec.exportName, abs)
@@ -406,64 +428,63 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
       violations.push({
         rule: 'i18n-key-parity',
         file: rel,
-        message: `Unable to statically parse exported locale object${spec.exportName ? ` "${spec.exportName}"` : ''} in ${rel}`,
+        message: `${prefix}Unable to statically parse exported locale object${spec.exportName ? ` "${spec.exportName}"` : ''} in ${rel}`,
       })
     } else {
       loaded.push({ spec: { ...spec, path: rel }, obj: parsed })
     }
   }
 
-  if (options.requireLocaleFiles && missingSpecs.length > 0) {
-    for (const spec of missingSpecs) {
-      violations.push({
-        rule: 'i18n-key-parity',
-        file: normalizeRelPath(spec.path),
-        message: `Missing required locale file "${spec.path}" for locale "${spec.locale}"`,
-      })
-    }
-  }
-
   if (loaded.length >= 2) {
-    const base = loaded[0]
-    const checkPlaceholderParity = options.checkPlaceholderParity ?? true
-    const checkValueLocale = options.checkValueLocaleParity ?? true
-    const checkZhLatin = options.checkZhUntranslatedLatin ?? false
-    const latinAllowlist = new Set<string>([...DEFAULT_ZH_LATIN_ALLOWLIST, ...(options.latinAllowlist ?? [])])
+    const cfg: CatalogCompareConfig = {
+      checkPlaceholderParity: options.checkPlaceholderParity ?? true,
+      checkValueLocale: options.checkValueLocaleParity ?? true,
+      checkZhLatin: options.checkZhUntranslatedLatin ?? false,
+      latinAllowlist,
+      catalogLabel,
+    }
     for (let i = 1; i < loaded.length; i += 1) {
-      compareCatalogPair(
-        base.spec,
-        base.obj,
-        loaded[i].spec,
-        loaded[i].obj,
-        checkPlaceholderParity,
-        checkValueLocale,
-        checkZhLatin,
-        latinAllowlist,
-        violations,
-      )
+      compareCatalogPair(loaded[0]!.spec, loaded[0]!.obj, loaded[i]!.spec, loaded[i]!.obj, cfg, violations)
     }
   }
 
-  if (options.snapshotPath) {
-    violations.push(...checkI18nSnapshotParity(frontendRoot, loaded, options))
+  return loaded
+}
+
+export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanceOptions = {}): I18nViolation[] {
+  const violations: I18nViolation[] = []
+  const latinAllowlist = new Set<string>([...DEFAULT_ZH_LATIN_ALLOWLIST, ...(options.latinAllowlist ?? [])])
+  const requireFiles = options.requireLocaleFiles ?? false
+  const loaded = loadAndAuditCatalogGroup(
+    frontendRoot,
+    options.localeFiles ?? DEFAULT_LOCALE_SPECS,
+    requireFiles,
+    options,
+    latinAllowlist,
+    violations,
+  )
+
+  for (const extra of options.additionalCatalogs ?? []) {
+    loadAndAuditCatalogGroup(
+      frontendRoot,
+      extra.localeFiles,
+      extra.requireLocaleFiles ?? requireFiles,
+      options,
+      latinAllowlist,
+      violations,
+      extra.label,
+    )
   }
 
-  if (options.presentationParity) {
+  if (options.snapshotPath) violations.push(...checkI18nSnapshotParity(frontendRoot, loaded, options))
+  if (options.presentationParity)
     violations.push(...checkPresentationParity(frontendRoot, loaded, options.presentationParity))
-  }
-
-  if (options.compactBudgets && loaded.length > 0) {
+  if (options.compactBudgets && loaded.length > 0)
     violations.push(...checkCompactMessageBudgets(loaded, options.compactBudgets))
-  }
-
-  if (options.checkUnusedKeys && loaded.length > 0) {
+  if (options.checkUnusedKeys && loaded.length > 0)
     violations.push(...checkUnusedI18nKeys(frontendRoot, loaded, options))
-  }
 
-  const files = collectScopedFiles(frontendRoot, 'src', {
-    extensions: ['.ts', '.tsx'],
-    files: options.files,
-  })
+  const files = collectScopedFiles(frontendRoot, 'src', { extensions: ['.ts', '.tsx'], files: options.files })
   for (const abs of files) {
     const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     violations.push(...checkI18nSourceFile(rel, fs.readFileSync(abs, 'utf8'), options))

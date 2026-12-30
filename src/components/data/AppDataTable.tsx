@@ -6,7 +6,14 @@ import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
 import { AppCheckbox } from '../ui/AppCheckbox.js'
 import { AppPagination } from '../ui/AppPagination.js'
 import { AppScrollArea } from '../ui/AppScrollArea.js'
-import { DataTableHeader, type AppDataTableSort } from './DataTableHeader.js'
+import {
+  alignCellClass,
+  computeNextTableSort,
+  DataTableHeader,
+  type AppDataTableSort,
+  type AppDataTableSortCycle,
+} from './DataTableHeader.js'
+import { useDataTableRowContext, type AppDataTableRowContextMenu } from './DataTableRowContext.js'
 import { DataTableStatus } from './DataTableStatus.js'
 import {
   AppDataTableDisplayContext,
@@ -14,7 +21,6 @@ import {
   COMPACT_DISPLAY_CONTEXT,
   DEFAULT_DISPLAY_CONTEXT,
   hasUnclippedMaxWidth,
-  isInteractiveDescendant,
   normalizeDataAttributes,
   useAppDataTableCompact,
   type AppDataTableDisplayContextValue,
@@ -31,9 +37,12 @@ import type { DataTableColumn, TableColumnSettingsController } from './useTableC
 
 export {
   AppDataTableDisplayContext,
+  computeNextTableSort,
   useAppDataTableCompact,
   type AppDataTableDisplayContextValue,
+  type AppDataTableRowContextMenu,
   type AppDataTableSort,
+  type AppDataTableSortCycle,
   type RowDataAttributes,
 }
 
@@ -102,8 +111,12 @@ export interface AppDataTableProps<T> {
   getRowDataAttributes?: (row: T, index: number) => RowDataAttributes | undefined
   selection?: AppDataTableSelection<T>
   expandable?: AppDataTableExpandable<T>
-  sort?: AppDataTableSort
+  sort?: AppDataTableSort | null
+  defaultSort?: AppDataTableSort | null
+  sortCycle?: AppDataTableSortCycle
   onSortChange?: (key: string, direction: 'asc' | 'desc') => void
+  onSortModelChange?: (next: AppDataTableSort | null) => void
+  rowContextMenu?: AppDataTableRowContextMenu<T>
   pagination?: AppDataTablePagination
   tableClassName?: string
 }
@@ -133,7 +146,11 @@ export function AppDataTable<T>({
   selection,
   expandable,
   sort,
+  defaultSort,
+  sortCycle,
   onSortChange,
+  onSortModelChange,
+  rowContextMenu,
   pagination,
   tableClassName,
 }: AppDataTableProps<T>) {
@@ -155,9 +172,7 @@ export function AppDataTable<T>({
         entry?.contentRect?.width ??
         containerEl.clientWidth ??
         containerEl.getBoundingClientRect().width
-      if (typeof w === 'number' && w > 0) {
-        setMeasuredWidth(w)
-      }
+      if (typeof w === 'number' && w > 0) setMeasuredWidth(w)
     }
     readWidth()
     if (typeof ResizeObserver === 'undefined') return
@@ -182,17 +197,11 @@ export function AppDataTable<T>({
   }, [publishPanelMode, renderAsCards])
 
   const activeColumns = columnSettings ? columnSettings.visibleColumns : columns
-
-  const totalCount = useMemo(() => {
-    if (!pagination) return rows.length
-    if (pagination.mode === 'server') return pagination.total ?? rows.length
-    return rows.length
-  }, [pagination, rows.length])
+  const totalCount = pagination?.mode === 'server' ? (pagination.total ?? rows.length) : rows.length
 
   const effectivePage = useMemo(() => {
     if (!pagination) return 1
-    const safeSize = Math.max(1, pagination.pageSize)
-    const totalPages = Math.max(1, Math.ceil(totalCount / safeSize))
+    const totalPages = Math.max(1, Math.ceil(totalCount / Math.max(1, pagination.pageSize)))
     return Math.min(Math.max(1, pagination.page), totalPages)
   }, [pagination, totalCount])
 
@@ -220,13 +229,10 @@ export function AppDataTable<T>({
     [expandable],
   )
 
+  const rowContext = useDataTableRowContext(rowContextMenu)
   const selectAllLabel = selection?.selectAllLabel ?? t.selectAll
   const hasLeadingCol = Boolean(selectionCtrl || expandable)
   const totalCols = activeColumns.length + (selectionCtrl ? 1 : 0) + (expandable ? 1 : 0)
-
-  const alignClass = (align?: 'left' | 'right' | 'center') =>
-    align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
-
   const showStatus = loading || (pending && displayedRows.length === 0) || Boolean(error) || displayedRows.length === 0
 
   return (
@@ -309,18 +315,23 @@ export function AppDataTable<T>({
                 selectAllLabel={selectAllLabel}
                 hasExpandable={Boolean(expandable)}
                 sort={sort}
+                defaultSort={defaultSort}
+                sortCycle={sortCycle}
                 onSortChange={onSortChange}
+                onSortModelChange={onSortModelChange}
                 sortAscendingLabel={t.sortAscending}
                 sortDescendingLabel={t.sortDescending}
+                sortResetToDefaultLabel={t.sortResetToDefault}
+                sortClearLabel={t.sortClear}
               />
               <tbody className={cn('divide-y divide-[var(--app-border)]', fetching && 'opacity-65 transition-opacity')}>
                 {displayedRows.map((row, rowIndex) => {
                   const key = rowKey(row, rowIndex)
                   const checked = selectionCtrl ? selectionCtrl.isRowChecked(key) : false
                   const checkable = selectionCtrl ? selectionCtrl.isRowCheckable(rowIndex) : false
-                  const legacySelected = isRowSelected ? isRowSelected(row, rowIndex) : false
-                  const selected = checked || legacySelected
+                  const selected = checked || (isRowSelected ? isRowSelected(row, rowIndex) : false)
                   const active = isRowActive ? isRowActive(row, rowIndex) : false
+                  const isContextOpen = rowContext.isRowContextOpen(key)
                   const rowExpandable = expandable
                     ? expandable.isRowExpandable
                       ? expandable.isRowExpandable(row, rowIndex)
@@ -333,32 +344,16 @@ export function AppDataTable<T>({
                     <Fragment key={key}>
                       <tr
                         role="row"
-                        tabIndex={onRowClick ? 0 : undefined}
                         aria-selected={selectionCtrl ? checked : undefined}
                         data-selected={selected ? 'true' : undefined}
                         data-active={active ? 'true' : undefined}
-                        onClick={
-                          onRowClick
-                            ? (event) => {
-                                if (isInteractiveDescendant(event)) return
-                                onRowClick(row, rowIndex)
-                              }
-                            : undefined
-                        }
-                        onKeyDown={
-                          onRowClick
-                            ? (e) => {
-                                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                                  e.preventDefault()
-                                  onRowClick(row, rowIndex)
-                                }
-                              }
-                            : undefined
-                        }
+                        data-context-open={isContextOpen ? 'true' : undefined}
+                        {...rowContext.getRowInteractionProps(row, rowIndex, key, onRowClick)}
                         className={cn(
                           'transition-colors',
-                          onRowClick &&
-                            'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--app-ring)]',
+                          (onRowClick || rowContextMenu) &&
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--app-ring)]',
+                          onRowClick && 'cursor-pointer',
                           active && selected
                             ? 'bg-[var(--app-primary-soft)]/85 ring-1 ring-inset ring-[var(--app-primary-border)]'
                             : active
@@ -366,6 +361,7 @@ export function AppDataTable<T>({
                               : selected
                                 ? 'bg-[var(--app-primary-soft)]/70'
                                 : 'hover:bg-[var(--app-surface-hover)]',
+                          isContextOpen && 'ring-1 ring-inset ring-[var(--app-primary-border)]',
                           getRowClassName?.(row, rowIndex),
                         )}
                         {...dataAttrs}
@@ -373,9 +369,7 @@ export function AppDataTable<T>({
                         {selectionCtrl && (
                           <td
                             className="w-11 pl-5 pr-2 py-[var(--app-density-row-py)] align-middle"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                            }}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             <AppCheckbox
                               checked={checked}
@@ -396,9 +390,7 @@ export function AppDataTable<T>({
                               'w-10 py-[var(--app-density-row-py)] align-middle',
                               selectionCtrl ? 'px-1' : 'pl-4 pr-1',
                             )}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                            }}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             {rowExpandable && (
                               <button
@@ -434,7 +426,7 @@ export function AppDataTable<T>({
                                 : idx === activeColumns.length - 1
                                   ? 'pl-4 pr-5'
                                   : 'px-4',
-                              alignClass(col.align),
+                              alignCellClass(col.align),
                               hasUnclippedMaxWidth(col.cellClassName) && 'overflow-x-clip',
                               col.cellClassName,
                             )}
@@ -461,6 +453,8 @@ export function AppDataTable<T>({
           </AppScrollArea>
         </AppDataTableDisplayContext.Provider>
       )}
+
+      {rowContext.menuElement}
 
       {pagination && (
         <AppPagination

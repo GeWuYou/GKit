@@ -109,3 +109,14 @@ export {
   type UseAuthorizedAssetUrlResult,
 } from './authorizedAssets.js'
 export { responseValues, type ResponseValueReaders } from './responseValues.js'
+export {
+  ANONYMOUS_ACCESS_SNAPSHOT,
+  createAnonymousAccessSnapshot,
+  evaluateAccessRequirement,
+  evaluateAccessRequirements,
+  type AccessDecision,
+  type AccessDenialReason,
+  type AccessRequirement,
+  type AccessSnapshot,
+  type AuthenticationState,
+} from './access.js'
