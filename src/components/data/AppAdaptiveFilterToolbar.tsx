@@ -280,7 +280,11 @@ export function AppAdaptiveFilterToolbar({
               <PopoverContent
                 align="end"
                 aria-label={label}
-                className="w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3"
+                className={cn(
+                  layout.overflowFields.some((f) => f.control === 'date-range' || f.control === 'datetime-range')
+                    ? 'w-auto min-w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3'
+                    : 'w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3',
+                )}
               >
                 <div className="grid gap-3 min-w-0">
                   {layout.overflowFields.map((field) => (
@@ -333,8 +337,8 @@ export function AppAdaptiveFilterToolbar({
             />
           )}
 
-          {allActiveCount > 0 && appliedChips.length === 0 && (
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={handleClearAll}>
+          {(allActiveCount >= 2 || overflowActiveCount > 0) && appliedChips.length === 0 && (
+            <Button type="button" variant="ghost" size="sm" className="h-9 px-2.5 text-xs" onClick={handleClearAll}>
               {messages.filters.clearAll}
             </Button>
           )}

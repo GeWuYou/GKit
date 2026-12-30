@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, ChevronRight, ListFilter, Search, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, X } from 'lucide-react'
 import { cn, formatNumber } from '../../lib/cn.js'
 import { formatUiMessage, useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
-import { AppActionTooltip } from '../ui/AppActionTooltip.js'
 import { AppCheckbox } from '../ui/AppCheckbox.js'
+import { AppDateRangePicker } from '../ui/AppDateRangePicker.js'
+import { AppDateTimeRangePicker } from '../ui/AppDateTimeRangePicker.js'
 import { AppScrollArea } from '../ui/AppScrollArea.js'
 import { AppSelect } from '../ui/AppSelect.js'
 import { Button } from '../ui/Button.js'
 import { Input, Popover, PopoverContent, PopoverTrigger } from '../ui/Controls.js'
+import { AdaptiveFilterSearchInput, AdaptiveFilterTriggerButton } from './AppAppliedFilters.js'
 import {
   filterAdaptiveOptions,
   filterFieldsByQuery,
@@ -15,104 +17,15 @@ import {
   getAdaptiveFilterResetValue,
   groupFilterFields,
   isAdaptiveFilterActive,
+  parseDateRangeFilterValue,
+  parseDateTimeRangeFilterValue,
+  serializeDateRangeFilterValue,
+  serializeDateTimeRangeFilterValue,
   type AdaptiveFilterField,
   type AdaptiveFilterValue,
 } from './adaptiveFilterModel.js'
 
-export function AdaptiveFilterTriggerButton({
-  open,
-  activeCount,
-  label,
-  dataAttribute = 'overflow',
-  asPopoverTrigger = false,
-  onClick,
-}: {
-  open: boolean
-  activeCount: number
-  label: string
-  dataAttribute?: 'compact' | 'overflow' | 'mobile'
-  asPopoverTrigger?: boolean
-  onClick?: () => void
-}) {
-  const { locale } = useWorkbenchUi()
-  const attr = `data-filter-${dataAttribute}-trigger`
-  const button = (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      aria-label={label}
-      onClick={onClick}
-      className="h-9 gap-1.5 px-2.5 shrink-0"
-      {...{ [attr]: '' }}
-    >
-      <ListFilter className="h-4 w-4" aria-hidden="true" />
-      {activeCount > 0 && (
-        <span
-          aria-hidden="true"
-          className="inline-flex min-w-4.5 h-4.5 px-1 items-center justify-center rounded-full bg-[var(--app-primary)] text-[var(--app-on-primary)] text-[10px] font-semibold tabular-nums"
-        >
-          {formatNumber(activeCount, locale)}
-        </span>
-      )}
-    </Button>
-  )
-  return (
-    <AppActionTooltip content={label} disabled={open}>
-      {asPopoverTrigger ? <PopoverTrigger asChild>{button}</PopoverTrigger> : button}
-    </AppActionTooltip>
-  )
-}
-
-export function AdaptiveFilterSearchInput({
-  value,
-  onChange,
-  onKeyDown,
-  placeholder,
-  ariaLabel,
-  activeDescendantId,
-  clearLabel,
-  className,
-}: {
-  value: string
-  onChange: (value: string) => void
-  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
-  placeholder: string
-  ariaLabel?: string
-  activeDescendantId?: string
-  clearLabel?: string
-  className?: string
-}) {
-  return (
-    <div className="relative min-w-0">
-      <Search
-        className="h-3.5 w-3.5 text-[var(--app-fg-faint)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-        aria-hidden="true"
-      />
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        aria-label={ariaLabel ?? placeholder}
-        aria-activedescendant={activeDescendantId}
-        className={cn('h-8 pl-8 text-xs', value && clearLabel && 'pr-8', className)}
-      />
-      {value && clearLabel && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          aria-label={clearLabel}
-          className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--app-fg-faint)] hover:text-[var(--app-fg)] hover:bg-[var(--app-surface-muted)] cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  )
-}
+export { AdaptiveFilterSearchInput, AdaptiveFilterTriggerButton }
 
 export function AdaptiveFilterFieldControl({
   field,
@@ -131,6 +44,38 @@ export function AdaptiveFilterFieldControl({
   const control = field.control ?? 'select'
 
   if (control === 'custom' && field.renderField) return <>{field.renderField({ field, value, onChange, inPanel })}</>
+
+  if (control === 'datetime-range' || control === 'date-range') {
+    const common = {
+      variant: (inPanel ? 'inline' : 'popover') as 'inline' | 'popover',
+      minDate: field.minDate,
+      maxDate: field.maxDate,
+      timeZone: field.timeZone,
+      placeholder: field.placeholder ?? field.label,
+      disabled: field.disabled,
+      ariaLabel: field.label,
+      fullWidth: inPanel,
+    }
+    return control === 'datetime-range' ? (
+      <AppDateTimeRangePicker
+        {...common}
+        value={parseDateTimeRangeFilterValue(value, field.defaultTimezoneMode)}
+        onValueChange={(next) => onChange(serializeDateTimeRangeFilterValue(next))}
+        commitMode={inPanel ? 'immediate' : 'apply'}
+        defaultMode={field.defaultTimezoneMode}
+        allowModeToggle={field.allowTimezoneToggle}
+        showSeconds={field.showSeconds}
+        presets={field.dateTimePresets}
+      />
+    ) : (
+      <AppDateRangePicker
+        {...common}
+        value={parseDateRangeFilterValue(value)}
+        onValueChange={(next) => onChange(serializeDateRangeFilterValue(next))}
+        presets={field.datePresets}
+      />
+    )
+  }
 
   if (control === 'text') {
     const strVal = typeof value === 'string' ? value : ''
@@ -188,15 +133,16 @@ export function AdaptiveFilterFieldControl({
         )}
       </div>
     )
-
     if (inPanel) {
       return (
-        <AppScrollArea className="max-h-52 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)]">
+        <AppScrollArea
+          className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)]"
+          viewportClassName="max-h-52"
+        >
           {checklist}
         </AppScrollArea>
       )
     }
-
     const summary = formatAdaptiveFilterValue(field, selected)
     return (
       <Popover>
@@ -217,22 +163,24 @@ export function AdaptiveFilterFieldControl({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-60 p-1.5">
-          <AppScrollArea className="max-h-56">{checklist}</AppScrollArea>
+          <AppScrollArea viewportClassName="max-h-56">{checklist}</AppScrollArea>
         </PopoverContent>
       </Popover>
     )
   }
 
   const strVal = typeof value === 'string' ? value : ''
-  const selectProps = {
-    value: strVal,
-    onValueChange: (next: string) => onChange(next),
-    options: filterAdaptiveOptions(field.options, optionQuery, new Set(strVal ? [strVal] : [])),
-    disabled: field.disabled,
-    placeholder: field.placeholder ?? field.label,
-    ariaLabel: field.label,
-  }
-  return inPanel ? <AppSelect layout="field" {...selectProps} /> : <AppSelect layout="compact" {...selectProps} />
+  return (
+    <AppSelect
+      layout={inPanel ? 'field' : 'compact'}
+      value={strVal}
+      onValueChange={onChange}
+      options={filterAdaptiveOptions(field.options, optionQuery, new Set(strVal ? [strVal] : []))}
+      disabled={field.disabled}
+      placeholder={field.placeholder ?? field.label}
+      ariaLabel={field.label}
+    />
+  )
 }
 
 export interface AppFilterOverflowEditorProps {
@@ -333,13 +281,18 @@ export function AppFilterOverflowEditor({
     } else if (flatFiltered.length === 0) return
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const delta = event.key === 'ArrowDown' ? 1 : -1
-      setHighlightedIndex((prev) => (prev + delta + flatFiltered.length) % flatFiltered.length)
+      setHighlightedIndex(
+        (prev) => (prev + (event.key === 'ArrowDown' ? 1 : -1) + flatFiltered.length) % flatFiltered.length,
+      )
     } else if (event.key === 'Enter' && highlightedField) {
       event.preventDefault()
       selectField(highlightedField.key)
     }
   }
+
+  const isRangeStep2 = Boolean(
+    activeField && (activeField.control === 'date-range' || activeField.control === 'datetime-range'),
+  )
 
   return (
     <Popover open={isOpen} onOpenChange={setOpen}>
@@ -357,7 +310,12 @@ export function AppFilterOverflowEditor({
       <PopoverContent
         align="end"
         aria-label={label}
-        className={cn('w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3', className)}
+        className={cn(
+          isRangeStep2
+            ? 'w-auto min-w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3'
+            : 'w-[var(--app-table-column-popover-w)] max-w-[calc(100vw-2rem)] p-3',
+          className,
+        )}
         onEscapeKeyDown={(event) => {
           if (isComposingRef.current) event.preventDefault()
           else if (activeField) {
@@ -423,7 +381,7 @@ export function AppFilterOverflowEditor({
                 placeholder={messages.filters.searchFields}
                 activeDescendantId={highlightedField ? itemId(highlightedField.key) : undefined}
               />
-              <AppScrollArea className="max-h-72">
+              <AppScrollArea viewportClassName="max-h-72">
                 {flatFiltered.length > 0 ? (
                   <div role="menu" aria-label={label} className="grid gap-2 min-w-0" onKeyDown={handleStep1KeyDown}>
                     {groupedFields.map((section) => (

@@ -11,8 +11,8 @@ import {
   type GovernancePresetName,
 } from './index.js'
 
-const CHECK_ALIASES: Readonly<Record<string, CheckName>> = {
-  'form-validation': 'dialog-feedback',
+export const CHECK_ALIASES: Readonly<Record<string, CheckName>> = {
+  'form-validation': 'form-validation',
 }
 
 interface ParsedArgs {
@@ -119,8 +119,8 @@ function loadFilesJson(filesJsonPath: string): string[] {
   throw new Error(`Invalid --files-json format in ${filesJsonPath}: expected a JSON array of relative file paths`)
 }
 
-function printHelp(): void {
-  console.log(`Usage: gkit-check [checks...] [options]
+export function getCliHelpText(): string {
+  return `Usage: gkit-check [checks...] [options]
 
 Checks:
   all                 Run all governance checks (default)
@@ -133,16 +133,21 @@ Checks:
   design-tokens       Enforce semantic tokens (no raw hex/color fns/Tailwind palette colors/100vh/magic z-index)
   boundaries          Enforce declarative layer import rules, Tarjan SCC cycle detection, and generated-dir guards
   file-size           Enforce physical line-count budgets with optional baseline/ratchet overrides
-  i18n                Enforce AST locale catalog parity, snapshot parity, and i18n source hygiene
+  i18n                Enforce AST locale catalog parity (primary + additionalCatalogs), snapshot parity, and i18n source hygiene
   performance-budget  Enforce Vite manifest gzip JS/CSS/async budgets and entry chunk hygiene
   mock-exclusion      Forbid mock/fixture files and test imports in runtime src/ (and optional dist/)
   interaction         Forbid CSS :active, Tailwind active:scale-*, and non-canonical press attributes
   button-layout       Forbid accidental button stretching and enforce <AppRefreshActions> child hygiene
-  dialog-feedback     Enforce dialog error-state surfacing and form validation feedback visibility
+  dialog-feedback     Enforce dialog error-state surfacing and modal submission feedback visibility
   identifiers         Enforce UUIDv7 ResourceID OpenAPI contract (ID101), no client ID allocation (ID102), shared validators (ID103), and no legacy ULID fixtures (ID104)
   browser-capability  Forbid direct browser capability/notification APIs outside approved adapters
   native-overlay      Forbid native HTML popover attributes and showPopover/hidePopover/togglePopover methods
   utility-extraction  Forbid dynamic Tailwind/UnoCSS utility concatenation and optional dead breakpoint prefixes
+  datetime            Enforce shared date/time formatting utilities and forbid hardcoded regional timezones
+  responsive          Enforce responsive view manifest registration and forbid page-local media queries / viewport APIs
+  form-validation     Forbid submit buttons silently disabled by validation predicates without visible error feedback
+  auto-load           Opt-in guard replacing manual load-more triggers with automatic incremental loading primitives
+  route-tab-budget    Opt-in check verifying declared route titleKey entries are registered as 'tab' in i18n.compactBudgets
 
 Options:
   --preset <name>     Check preset: pre-build, post-build, or all
@@ -151,7 +156,11 @@ Options:
   --files <paths...>  Positional relative file paths to scope checks to (merged with --files-json)
   --files-json <path> Path to JSON array of relative file paths to scope checks to
   --json              Output machine-readable JSON report
-  -h, --help          Show this help message`)
+  -h, --help          Show this help message`
+}
+
+function printHelp(): void {
+  console.log(getCliHelpText())
 }
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {

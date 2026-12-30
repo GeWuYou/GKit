@@ -119,8 +119,9 @@ export function AppTextDiff({
       ) : (
         <AppScrollArea
           orientation="both"
+          viewportTabIndex={0}
           className="min-w-0 flex-1"
-          style={maxHeightValue ? { maxHeight: maxHeightValue } : undefined}
+          viewportStyle={maxHeightValue ? { maxHeight: maxHeightValue } : undefined}
         >
           {activeMode === 'unified' ? (
             <div className="min-w-max font-mono text-xs leading-6">

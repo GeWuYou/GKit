@@ -79,6 +79,7 @@ export {
   countDisplayLength,
   extractPresentationEntries,
   parseStaticLocaleCatalog,
+  type AdditionalLocaleCatalog,
   type CompactMessageBudgetsOptions,
   type I18nGovernanceOptions,
   type I18nRuleId,
@@ -137,6 +138,15 @@ export {
   type ResponsiveRuleId,
   type ResponsiveViolation,
 } from './responsive.js'
+export {
+  checkRouteTabBudgetFile,
+  checkRouteTabBudgetGovernance,
+  extractRouteTitleKeys,
+  type ExtractedRouteTitleKey,
+  type RouteTabBudgetOptions,
+  type RouteTabBudgetRuleId,
+  type RouteTabBudgetViolation,
+} from './routeTabBudget.js'
 export {
   auditIndexCssRootLock,
   auditScrollbarSource,

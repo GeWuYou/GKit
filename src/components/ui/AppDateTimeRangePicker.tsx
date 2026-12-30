@@ -1,29 +1,31 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Globe, X } from 'lucide-react'
-import { browserTimezone, formatDateTime, isValidTimezone } from '../../format/index.js'
+import { Calendar, X } from 'lucide-react'
+import { browserTimezone, isValidTimezone } from '../../format/index.js'
+import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { cn } from '../../lib/cn.js'
 import { useWorkbenchUi } from '../../provider/WorkbenchUiProvider.js'
-import { AppDateRangePicker, type DateRangePreset, type DateRangeValue } from './AppDateRangePicker.js'
-import { AppSegmentedControl } from './AppSegmentedControl.js'
-import { AppTimeInput } from './AppTimeInput.js'
-import { Badge } from './Badge.js'
-import { Button } from './Button.js'
+import { Popover, PopoverContent, PopoverTrigger } from './Controls.js'
+import { AppDrawer } from './Dialog.js'
+import { composeDateTimeIso, DateTimeRangePopoverContent, splitDateTimeIso } from './DateTimeRangePopoverContent.js'
+import {
+  formatDateTimeRangeLabel,
+  formatShortTimezoneLabel,
+  resolveDateTimeRangePreset,
+  type DateTimeRangePreset,
+  type DateTimeRangeTimezoneMode,
+  type DateTimeRangeValue,
+  type FormatDateTimeRangeLabelOptions,
+} from './dateCalendarModel.js'
 
-export type DateTimeRangeTimezoneMode = 'local' | 'utc'
-
-export interface DateTimeRangeValue {
-  /** ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:mm:ss.sssZ`) or `null`. */
-  start: string | null
-  /** ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:mm:ss.sssZ`) or `null`. */
-  end: string | null
-  /** Active timezone editing/display mode (`'local'` or `'utc'`). */
-  mode?: DateTimeRangeTimezoneMode
-}
-
-export interface DateTimeRangePreset {
-  key: string
-  label: string
-  range: DateTimeRangeValue
+export {
+  composeDateTimeIso,
+  formatDateTimeRangeLabel,
+  resolveDateTimeRangePreset,
+  splitDateTimeIso,
+  type DateTimeRangePreset,
+  type DateTimeRangeTimezoneMode,
+  type DateTimeRangeValue,
+  type FormatDateTimeRangeLabelOptions,
 }
 
 export interface AppDateTimeRangePickerProps {
@@ -39,82 +41,28 @@ export interface AppDateTimeRangePickerProps {
   minDate?: string
   /** Optional upper calendar date bound (`YYYY-MM-DD`). */
   maxDate?: string
-  /** Optional quick-pick presets. */
+  /** Optional quick-pick presets (static ranges or fresh `Date.now()` factories). */
   presets?: readonly DateTimeRangePreset[]
   clearable?: boolean
   disabled?: boolean
   /** Explicit IANA timezone label for Local mode (defaults to runtime `browserTimezone()`). */
   timeZone?: string
+  /** Rendering mode: `'popover'` (default single-row `h-9` trigger + floating panel) or `'inline'` (embedded for drawers/cards). */
+  variant?: 'popover' | 'inline'
+  /** Commit strategy: `'apply'` batches edits until Apply (default for `'popover'`), `'immediate'` emits on each edit (default for `'inline'`). */
+  commitMode?: 'apply' | 'immediate'
+  /** Custom placeholder when no start/end is selected. */
+  placeholder?: string
+  /** Stretch trigger or inline container to fill available width. */
+  fullWidth?: boolean
   ariaLabel?: string
   className?: string
 }
 
-function pad2(n: number): string {
-  return String(Math.max(0, Math.floor(n))).padStart(2, '0')
-}
-
 /**
- * Splits an ISO-8601 timestamp into `{ date: 'YYYY-MM-DD', time: 'HH:MM' | 'HH:MM:SS' }`
- * in either local wall-clock time or UTC.
- */
-export function splitDateTimeIso(
-  iso: string | null | undefined,
-  mode: DateTimeRangeTimezoneMode,
-  showSeconds = false,
-): { date: string | null; time: string } {
-  if (!iso) {
-    return { date: null, time: showSeconds ? '00:00:00' : '00:00' }
-  }
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) {
-    return { date: null, time: showSeconds ? '00:00:00' : '00:00' }
-  }
-  const year = mode === 'utc' ? d.getUTCFullYear() : d.getFullYear()
-  const month = mode === 'utc' ? d.getUTCMonth() + 1 : d.getMonth() + 1
-  const day = mode === 'utc' ? d.getUTCDate() : d.getDate()
-  const hours = mode === 'utc' ? d.getUTCHours() : d.getHours()
-  const minutes = mode === 'utc' ? d.getUTCMinutes() : d.getMinutes()
-  const seconds = mode === 'utc' ? d.getUTCSeconds() : d.getSeconds()
-
-  const date = `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`
-  const time = showSeconds ? `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}` : `${pad2(hours)}:${pad2(minutes)}`
-  return { date, time }
-}
-
-/**
- * Composes a calendar date (`YYYY-MM-DD`) and time (`HH:MM` or `HH:MM:SS`) into a canonical
- * ISO-8601 UTC timestamp (`Date.prototype.toISOString()`), interpreting the inputs as either
- * local wall-clock time or UTC.
- */
-export function composeDateTimeIso(
-  dateIso: string | null | undefined,
-  timeText: string,
-  mode: DateTimeRangeTimezoneMode,
-): string | null {
-  if (!dateIso) return null
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim())
-  if (!dateMatch) return null
-  const year = Number(dateMatch[1])
-  const month = Number(dateMatch[2]) - 1
-  const day = Number(dateMatch[3])
-
-  const timeMatch = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(timeText.trim())
-  const hours = timeMatch ? Number(timeMatch[1]) : 0
-  const minutes = timeMatch ? Number(timeMatch[2]) : 0
-  const seconds = timeMatch && timeMatch[3] !== undefined ? Number(timeMatch[3]) : 0
-
-  const date =
-    mode === 'utc'
-      ? new Date(Date.UTC(year, month, day, hours, minutes, seconds, 0))
-      : new Date(year, month, day, hours, minutes, seconds, 0)
-  if (Number.isNaN(date.getTime())) return null
-  return date.toISOString()
-}
-
-/**
- * Timezone-explicit (Local / UTC toggle) date-time range filter composed from
- * `<AppDateRangePicker />`, `<AppTimeInput />`, and `<AppSegmentedControl />`
- * (zero raw `<input type="datetime-local">` controls).
+ * Timezone-explicit (Local / UTC toggle) date-time range picker with a single-row `h-9`
+ * popover trigger on desktop, bottom `<AppDrawer>` on mobile, zero nested popovers,
+ * and an `'inline'` variant for drawers and filter panels.
  */
 export function AppDateTimeRangePicker({
   value,
@@ -128,214 +76,180 @@ export function AppDateTimeRangePicker({
   clearable = true,
   disabled = false,
   timeZone,
+  variant = 'popover',
+  commitMode,
+  placeholder,
+  fullWidth = false,
   ariaLabel,
   className,
 }: AppDateTimeRangePickerProps) {
   const { locale, messages } = useWorkbenchUi()
   const t = messages.dateTimeRange
-  const [internalMode, setInternalMode] = useState<DateTimeRangeTimezoneMode>(value.mode ?? defaultMode)
-  const mode: DateTimeRangeTimezoneMode = value.mode ?? internalMode
+  const isDesktop = useMediaQuery('(min-width: 768px)', true)
+  const [open, setOpen] = useState(false)
+
+  const resolvedCommitMode = commitMode ?? (variant === 'inline' ? 'immediate' : 'apply')
+  const mode: DateTimeRangeTimezoneMode = value.mode ?? defaultMode
 
   const localTz = useMemo(() => {
     if (timeZone && isValidTimezone(timeZone)) return timeZone.trim()
     return browserTimezone()
   }, [timeZone])
-
   const effectiveTz = mode === 'utc' ? 'UTC' : localTz
 
-  const startParts = useMemo(() => splitDateTimeIso(value.start, mode, showSeconds), [value.start, mode, showSeconds])
-  const endParts = useMemo(() => splitDateTimeIso(value.end, mode, showSeconds), [value.end, mode, showSeconds])
-
-  const dateRangeValue: DateRangeValue = useMemo(
-    () => ({ start: startParts.date, end: endParts.date }),
-    [startParts.date, endParts.date],
-  )
-
-  const datePresets: readonly DateRangePreset[] | undefined = useMemo(() => {
-    if (!presets || presets.length === 0) return undefined
-    return presets.map((preset) => ({
-      key: preset.key,
-      label: preset.label,
-      range: {
-        start: splitDateTimeIso(preset.range.start, mode, showSeconds).date,
-        end: splitDateTimeIso(preset.range.end, mode, showSeconds).date,
-      },
-    }))
-  }, [mode, presets, showSeconds])
-
-  const handleDateRangeChange = useCallback(
-    (nextRange: DateRangeValue) => {
-      const startTime = value.start ? startParts.time : showSeconds ? '00:00:00' : '00:00'
-      const endTime = value.end ? endParts.time : showSeconds ? '23:59:59' : '23:59'
-      onValueChange({
-        start: composeDateTimeIso(nextRange.start, startTime, mode),
-        end: composeDateTimeIso(nextRange.end, endTime, mode),
-        mode,
-      })
-    },
-    [endParts.time, mode, onValueChange, showSeconds, startParts.time, value.end, value.start],
-  )
-
-  const handleStartTimeChange = useCallback(
-    (nextTime: string) => {
-      if (!startParts.date) return
-      onValueChange({
-        start: composeDateTimeIso(startParts.date, nextTime, mode),
-        end: value.end,
-        mode,
-      })
-    },
-    [mode, onValueChange, startParts.date, value.end],
-  )
-
-  const handleEndTimeChange = useCallback(
-    (nextTime: string) => {
-      if (!endParts.date) return
-      onValueChange({
-        start: value.start,
-        end: composeDateTimeIso(endParts.date, nextTime, mode),
-        mode,
-      })
-    },
-    [endParts.date, mode, onValueChange, value.start],
-  )
-
-  const handleModeChange = useCallback(
-    (nextMode: DateTimeRangeTimezoneMode) => {
-      setInternalMode(nextMode)
-      onValueChange({
-        start: value.start,
-        end: value.end,
-        mode: nextMode,
-      })
-    },
-    [onValueChange, value.end, value.start],
-  )
-
-  const isInvalidOrder = useMemo(() => {
-    if (!value.start || !value.end) return false
-    return Date.parse(value.end) < Date.parse(value.start)
-  }, [value.end, value.start])
-
-  const formattedSummary = useMemo(() => {
-    if (!value.start && !value.end) return null
-    const fmt = (iso: string | null) =>
-      iso ? formatDateTime(new Date(iso), { locale, timeZone: effectiveTz, includeSeconds: showSeconds }) : '…'
-    return `${fmt(value.start)} – ${fmt(value.end)}`
-  }, [effectiveTz, locale, showSeconds, value.end, value.start])
-
   const hasValue = Boolean(value.start || value.end)
+  const isInvalidValue = Boolean(value.start && value.end && Date.parse(value.end) < Date.parse(value.start))
+  const resolvedPlaceholder = placeholder ?? t.selectRange
+
+  const formattedLabel = useMemo(
+    () =>
+      formatDateTimeRangeLabel(value, {
+        locale,
+        timeZone: effectiveTz,
+        presets,
+        includeSeconds: showSeconds,
+      }),
+    [effectiveTz, locale, presets, showSeconds, value],
+  )
+
+  const tzPillLabel = useMemo(() => formatShortTimezoneLabel(mode, effectiveTz, locale), [effectiveTz, locale, mode])
+
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (disabled) return
+      setOpen(next)
+    },
+    [disabled],
+  )
+
+  const handleQuickClear = useCallback(() => {
+    onValueChange({ start: null, end: null, mode })
+  }, [mode, onValueChange])
+
+  const panelContent = (
+    <DateTimeRangePopoverContent
+      value={value}
+      onValueChange={onValueChange}
+      commitMode={resolvedCommitMode}
+      defaultMode={defaultMode}
+      allowModeToggle={allowModeToggle}
+      showSeconds={showSeconds}
+      minDate={minDate}
+      maxDate={maxDate}
+      presets={presets}
+      clearable={clearable}
+      disabled={disabled}
+      timeZone={timeZone}
+      onClose={variant === 'popover' ? () => setOpen(false) : undefined}
+    />
+  )
+
+  if (variant === 'inline') {
+    return (
+      <div
+        role="group"
+        aria-label={ariaLabel ?? t.timezoneModeLabel}
+        data-testid="date-time-range-picker"
+        data-timezone-mode={mode}
+        data-variant="inline"
+        className={cn(
+          'rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] min-w-0',
+          fullWidth && 'w-full',
+          className,
+        )}
+      >
+        {panelContent}
+      </div>
+    )
+  }
+
+  const showClear = clearable && hasValue && !disabled
+  const triggerText = formattedLabel || resolvedPlaceholder
+  const triggerAriaLabel = ariaLabel
+    ? `${ariaLabel}: ${triggerText}`
+    : hasValue && resolvedPlaceholder
+      ? `${resolvedPlaceholder}: ${triggerText}`
+      : undefined
+
+  const triggerButton = (
+    <button
+      type="button"
+      disabled={disabled}
+      data-action-layout="block"
+      aria-label={triggerAriaLabel}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-testid="date-time-range-trigger"
+      onClick={isDesktop ? undefined : () => handleOpenChange(true)}
+      className={cn(
+        'inline-flex h-9 items-center gap-2 border border-[var(--app-border-control)] bg-[var(--app-surface)] px-3 text-left text-[var(--app-fg)] shadow-2xs transition-colors hover:bg-[var(--app-surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)] focus-visible:border-[var(--app-primary)] disabled:pointer-events-none disabled:opacity-50',
+        showClear ? 'rounded-l-lg rounded-r-none border-r-0' : 'rounded-lg',
+        fullWidth ? 'flex-1 min-w-0' : 'min-w-[13rem] max-w-[22rem]',
+        isInvalidValue && 'border-[var(--app-danger)]',
+      )}
+    >
+      <Calendar className="h-4 w-4 shrink-0 text-[var(--app-fg-muted)]" aria-hidden="true" />
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-xs sm:text-sm tabular-nums',
+          !hasValue && 'text-[var(--app-fg-faint)]',
+        )}
+      >
+        {triggerText}
+      </span>
+      {(allowModeToggle || hasValue) && (
+        <span
+          data-testid="date-time-range-tz-pill"
+          className="shrink-0 rounded bg-[var(--app-surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--app-fg-muted)]"
+        >
+          {tzPillLabel}
+        </span>
+      )}
+    </button>
+  )
 
   return (
     <div
-      role="group"
-      aria-label={ariaLabel ?? t.timezoneModeLabel}
       data-testid="date-time-range-picker"
       data-timezone-mode={mode}
-      className={cn(
-        'flex flex-col gap-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3',
-        className,
-      )}
+      data-variant="popover"
+      className={cn('inline-flex items-center', fullWidth && 'w-full', className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <AppDateRangePicker
-            value={dateRangeValue}
-            onValueChange={handleDateRangeChange}
-            minDate={minDate}
-            maxDate={maxDate}
-            presets={datePresets}
-            clearable={false}
-            disabled={disabled}
-            timeZone={effectiveTz}
-            showTimezoneBadge
-            ariaLabel={ariaLabel}
-          />
-          <Badge variant="neutral" data-testid="date-time-range-tz-badge" className="text-[11px]">
-            <Globe className="h-3 w-3" aria-hidden="true" />
-            <span>{effectiveTz}</span>
-          </Badge>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {allowModeToggle && (
-            <AppSegmentedControl<DateTimeRangeTimezoneMode>
-              size="sm"
-              ariaLabel={t.timezoneModeLabel}
-              value={mode}
-              onValueChange={handleModeChange}
-              options={[
-                { value: 'local', label: t.modeLocal, disabled },
-                { value: 'utc', label: t.modeUtc, disabled },
-              ]}
-            />
-          )}
-          {clearable && hasValue && !disabled && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="iconSm"
-              aria-label={messages.common.clear}
-              data-testid="date-time-range-clear"
-              onClick={() => onValueChange({ start: null, end: null, mode })}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex items-center gap-2">
-          <span className="text-xs text-[var(--app-fg-muted)]">{t.startTime}</span>
-          <AppTimeInput
-            value={startParts.time}
-            onValueChange={handleStartTimeChange}
-            showSeconds={showSeconds}
-            disabled={disabled || !startParts.date}
-            ariaLabel={t.startTime}
-          />
-        </div>
-        <div className="inline-flex items-center gap-2">
-          <span className="text-xs text-[var(--app-fg-muted)]">{t.endTime}</span>
-          <AppTimeInput
-            value={endParts.time}
-            onValueChange={handleEndTimeChange}
-            showSeconds={showSeconds}
-            disabled={disabled || !endParts.date}
-            ariaLabel={t.endTime}
-          />
-        </div>
-      </div>
-
-      {presets && presets.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {presets.map((preset) => (
-            <Button
-              key={preset.key}
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => onValueChange({ ...preset.range, mode: preset.range.mode ?? mode })}
-              className="h-7 px-2 text-xs"
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </div>
+      {isDesktop ? (
+        <Popover open={open} onOpenChange={handleOpenChange}>
+          <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+          <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)] p-0">
+            {panelContent}
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <>
+          {triggerButton}
+          <AppDrawer
+            open={open}
+            onOpenChange={handleOpenChange}
+            side="bottom"
+            title={ariaLabel ?? t.selectRange}
+            bodyClassName="p-0"
+          >
+            {panelContent}
+          </AppDrawer>
+        </>
       )}
 
-      {formattedSummary && (
-        <p data-testid="date-time-range-summary" className="m-0 font-mono text-[11px] text-[var(--app-fg-muted)]">
-          {formattedSummary} ({effectiveTz})
-        </p>
-      )}
-
-      {isInvalidOrder && (
-        <p role="alert" data-testid="date-time-range-error" className="m-0 text-xs text-[var(--app-danger)]">
-          {t.invalidOrder}
-        </p>
+      {showClear && (
+        <button
+          type="button"
+          data-testid="date-time-range-clear"
+          aria-label={messages.common.clear}
+          onClick={handleQuickClear}
+          className={cn(
+            'inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-r-lg border border-[var(--app-border-control)] bg-[var(--app-surface)] text-[var(--app-fg-muted)] shadow-2xs transition-colors hover:bg-[var(--app-surface-muted)] hover:text-[var(--app-fg)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
+            isInvalidValue && 'border-[var(--app-danger)]',
+          )}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
       )}
     </div>
   )

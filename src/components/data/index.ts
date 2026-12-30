@@ -1,15 +1,19 @@
 export {
   AppDataTable,
   AppDataTableDisplayContext,
+  computeNextTableSort,
   useAppDataTableCompact,
   type AppDataTableDisplayContextValue,
   type AppDataTableExpandable,
   type AppDataTablePagination,
   type AppDataTableProps,
+  type AppDataTableRowContextMenu,
   type AppDataTableSort,
+  type AppDataTableSortCycle,
   type MobileCardRenderContext,
   type RowDataAttributes,
 } from './AppDataTable.js'
+export { sortRowsByAccessor, type SortableValue } from './sortRows.js'
 export {
   useDataTableSelection,
   type AppDataTableSelection,
@@ -72,8 +76,12 @@ export {
   groupFilterFields,
   isAdaptiveFilterActive,
   mapActionGroupsToMenuActions,
+  parseDateRangeFilterValue,
+  parseDateTimeRangeFilterValue,
   resolveEffectiveMaxInline,
   resolveVisibleActionGroupCount,
+  serializeDateRangeFilterValue,
+  serializeDateTimeRangeFilterValue,
   sortFieldsByPriority,
   type AdaptiveFilterActionGroup,
   type AdaptiveFilterActionItem,

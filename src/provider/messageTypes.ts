@@ -82,6 +82,8 @@ export interface WorkbenchUiMessages {
     filtersApply: string
     sortAscending: string
     sortDescending: string
+    sortResetToDefault: string
+    sortClear: string
   }
   filters: {
     label: string
@@ -105,6 +107,10 @@ export interface WorkbenchUiMessages {
     closeAll: string
     reopenClosed: string
     actionsMenu: string
+    refreshTab: string
+    copyTabUrl: string
+    openInNewTab: string
+    tabContextMenu: string
   }
   appearance: {
     title: string
@@ -392,6 +398,22 @@ export interface WorkbenchUiMessages {
     modeUtc: string
     timezoneModeLabel: string
     invalidOrder: string
+    presetsLabel: string
+    customRange: string
+    selectRange: string
+  }
+  personalization: {
+    title: string
+    description: string
+    presets: string
+    accentColor: string
+    customColor: string
+    fontFamily: string
+    systemDefaultFont: string
+    loadLocalFonts: string
+    resetDefaults: string
+    undo: string
+    storageFailed: string
   }
 }
 
@@ -435,4 +457,5 @@ export type WorkbenchUiMessagesOverride = {
   ansiLog?: Partial<WorkbenchUiMessages['ansiLog']>
   savedViews?: Partial<WorkbenchUiMessages['savedViews']>
   dateTimeRange?: Partial<WorkbenchUiMessages['dateTimeRange']>
+  personalization?: Partial<WorkbenchUiMessages['personalization']>
 }

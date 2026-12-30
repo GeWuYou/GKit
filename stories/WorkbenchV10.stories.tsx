@@ -167,7 +167,7 @@ function WorkbenchV10Demo() {
           <CardDescription>Explicit Local / UTC toggle and WCAG 1.4.13 focusable truncation tooltip.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <AppDateTimeRangePicker value={dateTimeRange} onValueChange={setDateTimeRange} />
+          <AppDateTimeRangePicker variant="inline" value={dateTimeRange} onValueChange={setDateTimeRange} />
 
           <div className="w-44 rounded-lg border border-[var(--app-border)] p-2">
             <AppOverflowText delayMs={0}>

@@ -7,6 +7,7 @@ export interface AppScrollAreaProps extends React.ComponentPropsWithRef<typeof S
   hideScrollbar?: boolean
   viewportRef?: React.Ref<HTMLDivElement>
   viewportClassName?: string
+  viewportStyle?: React.CSSProperties
   viewportTabIndex?: number
 }
 
@@ -16,6 +17,7 @@ export function AppScrollArea({
   hideScrollbar = false,
   viewportRef,
   viewportClassName,
+  viewportStyle,
   viewportTabIndex,
   className,
   children,
@@ -26,12 +28,18 @@ export function AppScrollArea({
   const showHorizontal = !hideScrollbar && (orientation === 'horizontal' || orientation === 'both')
 
   return (
-    <ScrollAreaPrimitive.Root ref={ref} type={type} className={cn('relative overflow-hidden', className)} {...props}>
+    <ScrollAreaPrimitive.Root
+      ref={ref}
+      type={type}
+      className={cn('relative flex flex-col overflow-hidden', className)}
+      {...props}
+    >
       <ScrollAreaPrimitive.Viewport
         ref={viewportRef}
         tabIndex={viewportTabIndex}
+        style={viewportStyle}
         className={cn(
-          'h-full w-full rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
+          'h-full w-full flex-1 min-h-0 max-h-[inherit] rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-ring)]',
           // Radix wraps viewport children in `display: table` which breaks `min-w-0`, `truncate`, and `sticky`.
           orientation === 'vertical' && '[&>div]:!block [&>div]:min-w-0',
           viewportClassName,

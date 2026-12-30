@@ -25,6 +25,10 @@ export interface UseTouchLongPressContextMenuOptions {
   suppressClickMs?: number
   /** Auto-close the menu when an ancestor of `returnFocus` scrolls. Defaults to `true`. */
   closeOnScroll?: boolean
+  /** Optional CSS selector whose matching elements (or descendants) preserve native context menus. */
+  excludeSelector?: string
+  /** Enable touch/pen long-press trigger on pointerdown. Defaults to `true`. */
+  enableTouchLongPress?: boolean
 }
 
 export interface ContextMenuTriggerProps {
@@ -34,14 +38,16 @@ export interface ContextMenuTriggerProps {
   onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void
   onPointerUp: () => void
   onPointerCancel: () => void
+  onPointerLeave: () => void
   onClickCapture: (event: ReactMouseEvent<HTMLElement>) => void
 }
 
 const NATIVE_CONTEXT_MENU_SELECTOR =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), a[href], img, video, audio'
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), a[href], img, video, audio, pre, [data-native-context-menu="true"]'
 
-function isEligibleContextMenuOrigin(origin: Element): boolean {
+function isEligibleContextMenuOrigin(origin: Element, excludeSelector?: string): boolean {
   if (origin.closest(NATIVE_CONTEXT_MENU_SELECTOR)) return false
+  if (excludeSelector && origin.closest(excludeSelector)) return false
   const selectedText = typeof globalThis.getSelection === 'function' ? globalThis.getSelection()?.toString() : ''
   return !selectedText
 }
@@ -86,7 +92,14 @@ interface PendingPress {
  * while preserving native menus on editable fields, links, media, and active text selections.
  */
 export function useTouchLongPressContextMenu<T = unknown>(options: UseTouchLongPressContextMenuOptions = {}) {
-  const { longPressMs = 500, driftThresholdPx = 10, suppressClickMs = 700, closeOnScroll = true } = options
+  const {
+    longPressMs = 500,
+    driftThresholdPx = 10,
+    suppressClickMs = 700,
+    closeOnScroll = true,
+    excludeSelector,
+    enableTouchLongPress = true,
+  } = options
 
   const [menu, setMenu] = useState<ContextMenuTarget<T> | null>(null)
   const revisionRef = useRef(0)
@@ -125,7 +138,7 @@ export function useTouchLongPressContextMenu<T = unknown>(options: UseTouchLongP
       const origin = event.target
       const host = event.currentTarget
       if (!(origin instanceof Element) || !(host instanceof HTMLElement)) return false
-      if (!isEligibleContextMenuOrigin(origin)) return false
+      if (!isEligibleContextMenuOrigin(origin, excludeSelector)) return false
 
       event.preventDefault()
       event.stopPropagation()
@@ -135,18 +148,19 @@ export function useTouchLongPressContextMenu<T = unknown>(options: UseTouchLongP
       openAt(host, origin, target, clientX, clientY, isKeyboard)
       return true
     },
-    [openAt],
+    [excludeSelector, openAt],
   )
 
   const pointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement> | PointerEvent, target: T, beforeOpen?: () => void) => {
       cancelPress()
+      if (!enableTouchLongPress) return
       const isTouchOrPen = event.pointerType === 'touch' || event.pointerType === 'pen'
       if (!isTouchOrPen || event.defaultPrevented || !event.isPrimary || event.button !== 0) return
       const host = event.currentTarget
       const origin = event.target
       if (!(host instanceof HTMLElement) || !(origin instanceof Element)) return
-      if (!isEligibleContextMenuOrigin(origin)) return
+      if (!isEligibleContextMenuOrigin(origin, excludeSelector)) return
 
       const { clientX: x, clientY: y } = event
       pressRef.current = {
@@ -154,14 +168,14 @@ export function useTouchLongPressContextMenu<T = unknown>(options: UseTouchLongP
         y,
         timer: setTimeout(() => {
           pressRef.current = null
-          if (!host.isConnected || !isEligibleContextMenuOrigin(origin)) return
+          if (!host.isConnected || !isEligibleContextMenuOrigin(origin, excludeSelector)) return
           suppressClickUntilRef.current = Date.now() + suppressClickMs
           beforeOpen?.()
           openAt(host, origin, target, x, y, false)
         }, longPressMs),
       }
     },
-    [cancelPress, longPressMs, openAt, suppressClickMs],
+    [cancelPress, enableTouchLongPress, excludeSelector, longPressMs, openAt, suppressClickMs],
   )
 
   const pointerMove = useCallback(
@@ -219,6 +233,7 @@ export function useTouchLongPressContextMenu<T = unknown>(options: UseTouchLongP
       },
       onPointerUp: cancelPress,
       onPointerCancel: cancelPress,
+      onPointerLeave: cancelPress,
       onClickCapture: (event) => {
         suppressClick(event)
       },

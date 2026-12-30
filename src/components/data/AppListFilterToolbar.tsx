@@ -117,7 +117,7 @@ export function AppListFilterToolbar({
                     <button
                       type="button"
                       onClick={() => onSearchChange('')}
-                      aria-label={t.resetFilters}
+                      aria-label={messages.common.clear}
                       className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--app-fg-faint)] hover:text-[var(--app-fg)] hover:bg-[var(--app-surface-muted)] transition-colors cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />

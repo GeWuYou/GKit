@@ -82,3 +82,15 @@ export {
   TooltipProvider,
   type TooltipProps,
 } from '../components/ui/Controls.js'
+export {
+  AppPersonalizationDrawer,
+  PersonalizationColorControl,
+  PersonalizationFontControl,
+  ThemePresetCard,
+  type AppPersonalizationDrawerProps,
+  type PersonalizationColorControlProps,
+  type PersonalizationColorSwatch,
+  type PersonalizationFontControlProps,
+  type PersonalizationFontOption,
+  type ThemePresetCardProps,
+} from '../components/personalization/index.js'
