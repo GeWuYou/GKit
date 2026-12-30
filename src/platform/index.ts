@@ -89,3 +89,16 @@ export {
   type ChunkRecoveryOptions,
   type LazyChunkComponent,
 } from './chunkRecovery.js'
+export {
+  authorizeSessionForOwner,
+  createAuthorizedAssetCache,
+  useAuthorizedAssetUrl,
+  type AcquiredAssetHandle,
+  type AuthorizedAssetCache,
+  type AuthorizedAssetCacheOptions,
+  type AuthorizedBlobRequestOptions,
+  type AuthorizedSession,
+  type SessionOwnerSource,
+  type UseAuthorizedAssetUrlResult,
+} from './authorizedAssets.js'
+export { responseValues, type ResponseValueReaders } from './responseValues.js'

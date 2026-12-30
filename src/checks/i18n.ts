@@ -3,6 +3,7 @@ import path from 'node:path'
 import ts from 'typescript'
 import { createTsSourceFile, extractStaticObjectLiteral, getJsxTagName, lineOfNode } from './astUtils.js'
 import { checkI18nSnapshotParity, checkUnusedI18nKeys, flattenCatalog } from './i18nUnused.js'
+import { checkCompactMessageBudgets, type CompactMessageBudgetsOptions } from './i18nBudgets.js'
 import {
   DEFAULT_ZH_LATIN_ALLOWLIST,
   checkPresentationParity,
@@ -19,6 +20,7 @@ import {
   type ScopedCheckOptions,
 } from './shared.js'
 
+export { checkCompactMessageBudgets, countDisplayLength, type CompactMessageBudgetsOptions } from './i18nBudgets.js'
 export {
   comparePresentationSets,
   extractPresentationEntries,
@@ -32,6 +34,7 @@ export type I18nRuleId =
   | 'i18n-value-locale-parity'
   | 'i18n-snapshot-parity'
   | 'i18n-presentation-parity'
+  | 'i18n-compact-budget'
   | 'i18n-unused-key'
   | 'no-inline-locale-map'
   | 'no-raw-api-error-toast'
@@ -65,6 +68,8 @@ export interface I18nGovernanceOptions extends ScopedCheckOptions {
   latinAllowlist?: readonly string[]
   /** Optional declarative backend-to-frontend presentation parity audit (`i18n-presentation-parity`). */
   presentationParity?: PresentationParityOptions
+  /** Optional per-locale character length budgets for compact UI copy (`button`, `navigation`, `tab`). */
+  compactBudgets?: CompactMessageBudgetsOptions
   /** Flag static locale catalog keys never referenced in non-locale `src/` files. Defaults to `false`. */
   checkUnusedKeys?: boolean
   /** Dynamic key prefixes (e.g. `'status.'`, `'errors.'`) exempted from `i18n-unused-key`. Defaults to `[]`. */
@@ -445,6 +450,10 @@ export function checkI18nGovernance(frontendRoot: string, options: I18nGovernanc
 
   if (options.presentationParity) {
     violations.push(...checkPresentationParity(frontendRoot, loaded, options.presentationParity))
+  }
+
+  if (options.compactBudgets && loaded.length > 0) {
+    violations.push(...checkCompactMessageBudgets(loaded, options.compactBudgets))
   }
 
   if (options.checkUnusedKeys && loaded.length > 0) {

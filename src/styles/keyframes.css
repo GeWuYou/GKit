@@ -220,6 +220,62 @@
   }
 }
 
+@keyframes app-marquee-loop {
+  0%,
+  14% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@layer components {
+  .app-marquee-text {
+    display: block;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .app-marquee-text[data-overflowing='true'] {
+    mask-image: linear-gradient(to right, var(--app-fg), var(--app-fg) calc(100% - 1.25rem), transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-marquee-text[data-marquee='true'] {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        var(--app-fg) 0.75rem,
+        var(--app-fg) calc(100% - 1.25rem),
+        transparent
+      );
+    }
+    .app-marquee-text[data-marquee='true'] .app-marquee-text-track {
+      display: inline-flex;
+      width: max-content;
+      animation: app-marquee-loop 14s linear infinite;
+    }
+    .app-marquee-text[data-marquee='true'][data-marquee-speed='short'] .app-marquee-text-track {
+      animation-duration: 9s;
+    }
+    .app-marquee-text[data-marquee='true'][data-marquee-speed='long'] .app-marquee-text-track {
+      animation-duration: 20s;
+    }
+    .app-marquee-text[data-marquee='true'] .app-marquee-text-copy {
+      padding-inline-end: 2rem;
+    }
+    .app-marquee-text[data-marquee='true'] .app-marquee-text-track::after {
+      content: attr(data-marquee-text);
+      flex: none;
+      padding-inline-end: 2rem;
+    }
+    .app-marquee-text[data-marquee='true']:focus-within .app-marquee-text-track {
+      animation-play-state: paused;
+    }
+  }
+}
+
 @keyframes app-gold-sheen {
   0% {
     background-position: 200% 0;
