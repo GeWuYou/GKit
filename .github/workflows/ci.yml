@@ -48,6 +48,9 @@ jobs:
       - name: Build package
         run: bun run build
 
+      - name: Verify AI artifacts
+        run: bun run check:ai
+
       - name: Governance checks
         run: bun run governance
 

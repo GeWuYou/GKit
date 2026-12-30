@@ -11,7 +11,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 ```json
 {
   "dependencies": {
-    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.8.0/gewuyou-gkit-ui-0.8.0.tgz"
+    "@gewuyou/gkit-ui": "https://github.com/GeWuYou/GKit/releases/download/v0.12.0/gewuyou-gkit-ui-0.12.0.tgz"
   }
 }
 ```
@@ -19,7 +19,7 @@ Add `@gewuyou/gkit-ui` directly from the immutable GitHub Release tarball in you
 Or install via Bun / npm:
 
 ```bash
-bun add https://github.com/GeWuYou/GKit/releases/download/v0.8.0/gewuyou-gkit-ui-0.8.0.tgz
+bun add https://github.com/GeWuYou/GKit/releases/download/v0.12.0/gewuyou-gkit-ui-0.12.0.tgz
 ```
 
 Every GitHub Release includes `gewuyou-gkit-ui-<version>.tgz`, `SHA256SUMS.txt`, and `release-manifest.json`.
@@ -99,17 +99,36 @@ export function App() {
 | `@gewuyou/gkit-ui/checks` | Programmatic governance checks (default + calibrated contrast audits, glob exemptions, `{param}` placeholder parity, 1-hop cross-file JSX `i18nUnused`, `datetime`, `i18n.compactBudgets`, `responsive`, `form-validation`, opt-in `auto-load`, `--preset pre-build\|post-build\|all`) |
 | `@gewuyou/gkit-ui/tokens.css` | Three-layer tokens, Z-index ladder, density/touch-target/page-pad tokens, light/dark modes, 4 accents, calibrated neutral surfaces, and `[data-appearance-scope]` |
 | `@gewuyou/gkit-ui/styles.css` | `@layer base` / `@layer components` resets & surfaces, dark `:autofill` masking, `prefers-reduced-transparency`, `prefers-contrast: more`, expanded `forced-colors: active`, `prefers-reduced-motion`, and horizontal scroll masks |
-| `gkit-check` (CLI bin) | Run all, preset, or selected governance checks (`gkit-check --preset pre-build`, `--config`, `--files-json`, `--json`) |
+| `gkit` / `gkit-check` (CLI bin) | Offline AI discovery (`gkit api search/show/list/recipe/tokens`), bounded `AGENTS.md` + skill sync (`gkit ai sync [--check]`), 5-tool stdio MCP (`gkit mcp`), and governance checks (`gkit check` / `gkit-check`) |
+
+## AI-First Discovery, Context Sync & MCP (`gkit`)
+
+`@gewuyou/gkit-ui` ships pre-compiled offline AI metadata (`dist/ai/capability-map.json`, `dist/ai/api-index.json`, `dist/ai/tokens-index.json`, verified `dist/ai/recipes/*`, and `dist/skills/gkit-*`) directly inside the package tarball so coding agents inspect your exact installed version offline:
+
+```bash
+# Search components, hooks, capabilities, recipes, and design tokens offline
+bunx gkit api search "date range"
+bunx gkit api show AppDataTable
+bunx gkit api recipe workbench-table-page
+bunx gkit api tokens "surface|border"
+
+# Sync a bounded <= 4 KB index into AGENTS.md and mirror skills into .agents/skills/gkit-*
+bunx gkit ai sync
+bunx gkit ai sync --check --offline
+
+# Start zero-dependency 5-tool stdio MCP server (< 2.5 KB schema budget)
+bunx gkit mcp
+```
 
 ## Standards
 
 See [Frontend Engineering Standards](./docs/standards/README.md) for product-neutral visual, interaction, responsive, i18n, and date/time guidelines anchored to `gkit-check` rule IDs.
 
-## Governance Checks CLI (`gkit-check`)
+## Governance Checks CLI (`gkit check` / `gkit-check`)
 
 ```bash
-bunx gkit-check
-bunx gkit-check --preset pre-build --root ./frontend
+bunx gkit check
+bunx gkit check --preset pre-build --root ./frontend
 bunx gkit-check --preset post-build --root ./frontend
 bunx gkit-check --config ./gkit.checks.json --files-json ./changed-files.json --json
 ```

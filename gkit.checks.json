@@ -3,7 +3,8 @@
   "requireLocalSkeletonFile": false,
   "skeleton": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "scrollbar": {
@@ -11,6 +12,7 @@
     "requireRootViewportLock": true,
     "exemptFiles": [
       "src/checks/",
+      "src/cli/",
       "src/components/ui/AppScrollArea.tsx"
     ]
   },
@@ -18,7 +20,8 @@
     "tokensPath": "src/styles/tokens.css",
     "checkContrast": true,
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "a11y": {
@@ -28,7 +31,8 @@
       "src/provider/WorkbenchUiProvider.tsx"
     ],
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "fileSize": {
@@ -56,19 +60,25 @@
       },
       {
         "from": "src/format/",
-        "forbidImportsFrom": ["src/checks/", "src/vite/", "src/testing/", "src/charts/", "src/components/"]
+        "forbidImportsFrom": ["src/checks/", "src/cli/", "src/vite/", "src/testing/", "src/charts/", "src/components/"]
+      },
+      {
+        "from": "src/cli/",
+        "forbidImportsFrom": ["src/components/", "src/charts/", "src/media/", "src/editor/", "src/provider/"]
       }
     ]
   },
   "interaction": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "mockExclusion": {
     "requireDist": false,
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "ui": {
@@ -87,7 +97,8 @@
       "no-native-select"
     ],
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "designTokens": {
@@ -101,7 +112,8 @@
       "src/theme/derivePalette.ts"
     ],
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "performanceBudget": {
@@ -110,23 +122,27 @@
   "i18n": {
     "exemptFiles": [
       "src/checks/",
+      "src/cli/",
       "src/lib/cn.ts",
       "src/provider/"
     ]
   },
   "buttonLayout": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "dialogFeedback": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "identifiers": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "browserCapability": {
@@ -134,37 +150,44 @@
       "src/platform/browser.ts": ["fullscreen", "local-fonts"]
     },
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "nativeOverlay": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "utilityExtraction": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "datetime": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "responsive": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "formValidation": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   },
   "autoLoad": {
     "exemptFiles": [
-      "src/checks/"
+      "src/checks/",
+      "src/cli/"
     ]
   }
 }
