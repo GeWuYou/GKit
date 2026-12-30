@@ -189,5 +189,21 @@
       "src/checks/",
       "src/cli/"
     ]
+  },
+  "componentAdoption": {
+    "allowedRadixFiles": [
+      "src/provider/WorkbenchUiProvider.tsx"
+    ],
+    "exemptFiles": [
+      "src/checks/",
+      "src/cli/",
+      "src/components/ui/",
+      "src/components/data/",
+      "src/format/",
+      "src/hooks/"
+    ]
+  },
+  "aiSync": {
+    "enabled": false
   }
 }

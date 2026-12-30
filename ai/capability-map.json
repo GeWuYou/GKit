@@ -236,7 +236,8 @@
         "ui",
         "a11y",
         "dialog-feedback",
-        "native-overlay"
+        "native-overlay",
+        "component-adoption"
       ],
       "skill": "gkit-forms-and-overlays"
     },
@@ -587,7 +588,9 @@
         "browser-capability",
         "identifiers",
         "i18n",
-        "mock-exclusion"
+        "mock-exclusion",
+        "component-adoption",
+        "ai-sync"
       ],
       "skill": "gkit-media-charts-and-qa"
     }

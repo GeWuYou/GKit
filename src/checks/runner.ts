@@ -1,4 +1,5 @@
 import { checkA11yGovernance, type A11yGovernanceOptions, type A11yViolation } from './a11y.js'
+import { checkAiSyncGovernance, type AiSyncGovernanceOptions, type AiSyncViolation } from './aiSync.js'
 import { checkAutoLoadGovernance, type AutoLoadGovernanceOptions, type AutoLoadViolation } from './autoLoad.js'
 import { checkBoundariesGovernance, type BoundariesGovernanceOptions, type BoundariesViolation } from './boundaries.js'
 import {
@@ -11,6 +12,11 @@ import {
   type ButtonLayoutGovernanceOptions,
   type ButtonLayoutViolation,
 } from './buttonLayout.js'
+import {
+  checkComponentAdoptionGovernance,
+  type ComponentAdoptionOptions,
+  type ComponentAdoptionViolation,
+} from './componentAdoption.js'
 import { checkDatetimeGovernance, type DatetimeGovernanceOptions, type DatetimeViolation } from './datetime.js'
 import {
   checkDesignTokensGovernance,
@@ -101,6 +107,8 @@ export type CheckName =
   | 'form-validation'
   | 'auto-load'
   | 'route-tab-budget'
+  | 'component-adoption'
+  | 'ai-sync'
 
 export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'scrollbar',
@@ -127,6 +135,8 @@ export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'form-validation',
   'auto-load',
   'route-tab-budget',
+  'component-adoption',
+  'ai-sync',
 ] as const
 
 export type GovernancePresetName = 'pre-build' | 'post-build' | 'all'
@@ -156,6 +166,8 @@ export const GOVERNANCE_PRESETS: Readonly<Record<GovernancePresetName, readonly 
     'form-validation',
     'auto-load',
     'route-tab-budget',
+    'component-adoption',
+    'ai-sync',
   ],
   'post-build': ['performance-budget', 'mock-exclusion'],
   all: ALL_CHECK_NAMES,
@@ -193,6 +205,8 @@ export interface GKitChecksConfig {
   formValidation?: FormValidationGovernanceOptions
   autoLoad?: AutoLoadGovernanceOptions
   routeTabBudget?: RouteTabBudgetOptions
+  componentAdoption?: ComponentAdoptionOptions
+  aiSync?: AiSyncGovernanceOptions
 }
 
 export interface GKitChecksReport {
@@ -220,6 +234,8 @@ export interface GKitChecksReport {
   formValidation: FormValidationViolation[]
   autoLoad: AutoLoadViolation[]
   routeTabBudget: RouteTabBudgetViolation[]
+  componentAdoption: ComponentAdoptionViolation[]
+  aiSync: AiSyncViolation[]
   results: Record<CheckName, GovernanceCheckViolation[]>
   totalViolations: number
 }
@@ -326,6 +342,13 @@ async function runSingleCheck(
           keyCategories: config.routeTabBudget?.keyCategories ?? config.i18n?.compactBudgets?.keyCategories,
         }),
       )
+    case 'component-adoption':
+      return checkComponentAdoptionGovernance(
+        frontendRoot,
+        mergeScopedOptions(sharedExempt, sharedFiles, config.componentAdoption),
+      )
+    case 'ai-sync':
+      return checkAiSyncGovernance(frontendRoot, config.aiSync)
   }
 }
 
@@ -378,6 +401,8 @@ export async function runAllGovernanceChecks(
     formValidation: results['form-validation'] as FormValidationViolation[],
     autoLoad: results['auto-load'] as AutoLoadViolation[],
     routeTabBudget: results['route-tab-budget'] as RouteTabBudgetViolation[],
+    componentAdoption: results['component-adoption'] as ComponentAdoptionViolation[],
+    aiSync: results['ai-sync'] as AiSyncViolation[],
     results,
     totalViolations,
   }

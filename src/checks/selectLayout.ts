@@ -20,7 +20,7 @@ export interface SelectLayoutGovernanceOptions extends ScopedCheckOptions {
 
 const VALID_LAYOUTS = new Set(['compact', 'field', 'inline'])
 const UNBOUNDED_CLASS_RE =
-  /(?:^|\s)(?:[a-z0-9-]+:)*(w-full|max-w-none|max-w-full|flex-1|grow|basis-full|w-\[min\(100%,[^\]]+\)\])(?=\s|$)/
+  /(?:^|\s)(?:[a-z0-9-]+:)*(w-full|max-w-none|max-w-full|flex-1|grow|basis-full|(?:w|inline-size)-\[min\(100%,[^\]]+\)\])(?=\s|$)/
 
 function isValidLayoutAttribute(attr: ts.JsxAttribute): boolean {
   if (!attr.initializer) return false
@@ -53,6 +53,8 @@ function isValidLayoutAttribute(attr: ts.JsxAttribute): boolean {
   return false
 }
 
+const UNBOUNDED_INLINE_STYLE_VALUE_RE = /^(?:100%|100vw|min\(\s*100%\s*,)/i
+
 function hasUnboundedInlineStyle(expr: ts.Expression, sf: ts.SourceFile): boolean {
   if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
     return hasUnboundedInlineStyle(expr.expression, sf)
@@ -61,13 +63,13 @@ function hasUnboundedInlineStyle(expr: ts.Expression, sf: ts.SourceFile): boolea
     for (const prop of expr.properties) {
       if (!ts.isPropertyAssignment(prop)) continue
       const key = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null
-      if (key !== 'width' && key !== 'minWidth') continue
+      if (key !== 'width' && key !== 'minWidth' && key !== 'inlineSize' && key !== 'minInlineSize') continue
       const val = getStaticStringLiteral(prop.initializer)
-      if (val && /^(100%|100vw)$/.test(val.trim())) return true
+      if (val && UNBOUNDED_INLINE_STYLE_VALUE_RE.test(val.trim())) return true
     }
     return false
   }
-  return /\b(width|minWidth)\s*:\s*['"](100%|100vw)['"]/.test(expr.getText(sf))
+  return /\b(width|minWidth|inlineSize|minInlineSize)\s*:\s*['"](?:100%|100vw|min\(\s*100%\s*,)/i.test(expr.getText(sf))
 }
 
 function auditSelectElement(
@@ -114,7 +116,7 @@ function auditSelectElement(
         rule: 'unbounded-inline-style',
         file: relPath,
         line,
-        message: `<${tagName}> style must not set unbounded width/minWidth to 100%.`,
+        message: `<${tagName}> style must not set unbounded width/inlineSize (100% or min(100%, ...)); use explicit inline-size with max-inline-size: 100% or layout prop.`,
       })
     }
   }

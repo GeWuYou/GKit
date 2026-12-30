@@ -148,6 +148,8 @@ Checks:
   form-validation     Forbid submit buttons silently disabled by validation predicates without visible error feedback
   auto-load           Opt-in guard replacing manual load-more triggers with automatic incremental loading primitives
   route-tab-budget    Opt-in check verifying declared route titleKey entries are registered as 'tab' in i18n.compactBudgets
+  component-adoption  Anti-hand-roll guard (no direct @radix-ui/* imports, hand-rolled overlays, duplicate GKit helpers, or missing overlay/scroll inset)
+  ai-sync             Opt-in drift check ensuring AGENTS.md GKit AI index and .agents/skills/gkit-* match installed version
 
 Options:
   --preset <name>     Check preset: pre-build, post-build, or all

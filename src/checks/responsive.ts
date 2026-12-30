@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
+import { createTsSourceFile, getJsxTagName, lineOfNode } from './astUtils.js'
 import {
   collectScopedFiles,
   isExemptPath,
@@ -15,6 +17,7 @@ export type ResponsiveRuleId =
   | 'responsive-manifest-invalid'
   | 'responsive-unregistered-view'
   | 'responsive-missing-entry-component'
+  | 'responsive-nested-page-container'
   | 'responsive-page-media-query'
   | 'responsive-viewport-api'
   | 'responsive-device-name-branch'
@@ -55,6 +58,8 @@ export interface ResponsiveGovernanceOptions extends ScopedCheckOptions {
   pageGlobs?: readonly string[]
   /** Required page entry component tag name inside registered views (e.g. `'AppResponsivePage'`). */
   entryComponentName?: string
+  /** Optional relative paths/prefixes (e.g. sub-route panels) where page entry components must NOT be mounted. */
+  forbidEntryInPaths?: readonly string[]
   /** Optional expected requiredQaWidths inside manifest (e.g. `[360, 768, 1440]`). */
   expectedQaWidths?: readonly number[]
   /** Optional rule IDs to disable. */
@@ -181,6 +186,47 @@ export function checkResponsivePageFile(
         message: `${spec.message} (found: ${match[0]})`,
       })
     }
+  }
+
+  if (!disabled.has('responsive-nested-page-container') && /\.(?:[jt]sx)$/.test(normalized)) {
+    const pageTag = options.entryComponentName ?? 'AppResponsivePage'
+    const forbidHere = Boolean(
+      options.forbidEntryInPaths?.length && isExemptPath(normalized, options.forbidEntryInPaths),
+    )
+    const sf = createTsSourceFile(normalized, content)
+    const walk = (node: ts.Node, depth: number) => {
+      if (ts.isJsxElement(node)) {
+        const tag = getJsxTagName(node.openingElement.tagName)
+        if (tag === pageTag) {
+          if (forbidHere || depth > 0) {
+            violations.push({
+              rule: 'responsive-nested-page-container',
+              file: normalized,
+              line: lineOfNode(sf, node),
+              message: forbidHere
+                ? `Sub-route panel "${normalized}" must not mount page-level <${pageTag}>; inherit the parent route container.`
+                : `Nested <${pageTag}> inside another <${pageTag}> causes duplicate page padding and measure constraints.`,
+            })
+          }
+          ts.forEachChild(node, (child) => walk(child, depth + 1))
+          return
+        }
+      } else if (ts.isJsxSelfClosingElement(node)) {
+        const tag = getJsxTagName(node.tagName)
+        if (tag === pageTag && (forbidHere || depth > 0)) {
+          violations.push({
+            rule: 'responsive-nested-page-container',
+            file: normalized,
+            line: lineOfNode(sf, node),
+            message: forbidHere
+              ? `Sub-route panel "${normalized}" must not mount page-level <${pageTag}>; inherit the parent route container.`
+              : `Nested <${pageTag}> inside another <${pageTag}> causes duplicate page padding and measure constraints.`,
+          })
+        }
+      }
+      ts.forEachChild(node, (child) => walk(child, depth))
+    }
+    walk(sf, 0)
   }
 
   return violations.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || a.rule.localeCompare(b.rule))
