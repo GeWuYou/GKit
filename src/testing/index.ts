@@ -2,11 +2,13 @@ export { expectNoSeriousAxeViolations, type AxeImpactLevel, type ExpectNoSerious
 export {
   DEFAULT_GEOMETRY_TOLERANCE_PX,
   emptyStateGeometryFindings,
+  evaluateSkeletonCoverageFindings,
   overlayInsetAudit,
   skeletonGeometryAudit,
   type GeometryRect,
   type OverlayInsetAuditOptions,
   type OverlayInsetAuditResult,
+  type SkeletonCoverageEvaluationInput,
   type SkeletonFootprint,
   type SkeletonGeometryAuditOptions,
   type SkeletonGeometryAuditResult,

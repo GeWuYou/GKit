@@ -6,6 +6,19 @@ export {
   type A11yViolation,
 } from './a11y.js'
 export {
+  checkAiSyncGovernance,
+  type AiSyncGovernanceOptions,
+  type AiSyncRuleId,
+  type AiSyncViolation,
+} from './aiSync.js'
+export {
+  checkComponentAdoptionFile,
+  checkComponentAdoptionGovernance,
+  type ComponentAdoptionOptions,
+  type ComponentAdoptionRuleId,
+  type ComponentAdoptionViolation,
+} from './componentAdoption.js'
+export {
   checkAutoLoadFile,
   checkAutoLoadGovernance,
   type AutoLoadGovernanceOptions,

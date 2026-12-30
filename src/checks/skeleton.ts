@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { createTsSourceFile, getJsxTagName, lineOfNode } from './astUtils.js'
+import { createTsSourceFile, getJsxAttribute, getJsxTagName, getStaticStringLiteral, lineOfNode } from './astUtils.js'
 import {
   collectScopedFiles,
   isExemptPath,
@@ -10,7 +10,12 @@ import {
   type ScopedCheckOptions,
 } from './shared.js'
 
-export type SkeletonRuleId = 'no-adhoc-animate-pulse' | 'skeleton-slot-contract' | 'require-deferred-pending'
+export type SkeletonRuleId =
+  | 'no-adhoc-animate-pulse'
+  | 'skeleton-slot-contract'
+  | 'require-deferred-pending'
+  | 'skeleton-region-missing'
+  | 'skeleton-region-unpaired'
 
 export interface SkeletonViolation {
   rule: SkeletonRuleId
@@ -38,6 +43,10 @@ export interface SkeletonGovernanceOptions extends ScopedCheckOptions {
   deferredPendingHooks?: readonly string[]
   /** JSX tag names treated as skeletons for deferred-pending checks. Defaults to `['Skeleton']`. */
   skeletonTags?: readonly string[]
+  /** Optional list of declared `data-loading-region` IDs that must appear in runtime source. */
+  expectedRegions?: readonly string[]
+  /** When true, verifies every `data-loading-phase` region pairs both `"skeleton"` and `"content"`. Defaults to `true`. */
+  checkPhasePairing?: boolean
 }
 
 const DEFAULT_EXEMPT_PREFIXES = ['src/components/ui/']
@@ -221,6 +230,45 @@ export function checkSkeletonFile(
   return violations
 }
 
+function readStaticJsxString(attrs: ts.JsxAttributes, name: string): string | null {
+  const attr = getJsxAttribute(attrs, name)
+  if (!attr?.initializer) return null
+  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text
+  if (ts.isJsxExpression(attr.initializer)) return getStaticStringLiteral(attr.initializer.expression)
+  return null
+}
+
+function collectRegionPhases(
+  sf: ts.SourceFile,
+  regionsFound: Set<string>,
+  regionPhases: Map<string, { phases: Set<string>; file: string; line: number }>,
+  relPath: string,
+): void {
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const regionId = readStaticJsxString(node.attributes, 'data-loading-region')
+      const multiRegions = readStaticJsxString(node.attributes, 'data-loading-regions')
+      const phase = readStaticJsxString(node.attributes, 'data-loading-phase')
+      if (multiRegions) {
+        for (const id of multiRegions.split(/\s+/).filter(Boolean)) regionsFound.add(id)
+      }
+      if (regionId) {
+        regionsFound.add(regionId)
+        if (phase) {
+          let entry = regionPhases.get(regionId)
+          if (!entry) {
+            entry = { phases: new Set(), file: relPath, line: lineOfNode(sf, node) }
+            regionPhases.set(regionId, entry)
+          }
+          entry.phases.add(phase)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+}
+
 export function checkSkeletonGovernance(
   frontendRoot: string,
   options: SkeletonGovernanceOptions = {},
@@ -243,10 +291,42 @@ export function checkSkeletonGovernance(
     extensions: ['.ts', '.tsx'],
     files: options.files,
   })
+  const regionsFound = new Set<string>()
+  const regionPhases = new Map<string, { phases: Set<string>; file: string; line: number }>()
+
   for (const abs of files) {
     const rel = normalizeRelPath(path.relative(frontendRoot, abs))
     const content = fs.readFileSync(abs, 'utf8')
     violations.push(...checkSkeletonFile(rel, content, options))
+    if (rel.endsWith('.tsx') && !isTestOrGeneratedFile(rel) && !isExemptPath(rel, options.exemptFiles ?? [])) {
+      collectRegionPhases(createTsSourceFile(rel, content), regionsFound, regionPhases, rel)
+    }
   }
+
+  if (options.checkPhasePairing ?? true) {
+    for (const [regionId, info] of regionPhases.entries()) {
+      if (!info.phases.has('skeleton') || !info.phases.has('content')) {
+        violations.push({
+          rule: 'skeleton-region-unpaired',
+          file: info.file,
+          line: info.line,
+          message: `Loading region "${regionId}" declares data-loading-phase (${[...info.phases].join(', ')}) without pairing both "skeleton" and "content" branches.`,
+        })
+      }
+    }
+  }
+
+  if (options.expectedRegions && options.expectedRegions.length > 0 && !options.files) {
+    for (const expected of options.expectedRegions) {
+      if (!regionsFound.has(expected)) {
+        violations.push({
+          rule: 'skeleton-region-missing',
+          file: 'src/',
+          message: `Declared loading region "${expected}" was not found via data-loading-region / data-loading-regions in runtime source.`,
+        })
+      }
+    }
+  }
+
   return violations
 }

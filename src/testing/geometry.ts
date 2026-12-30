@@ -50,6 +50,39 @@ export interface SkeletonFootprint {
   readonly skeletonCount: number
   readonly contentCount: number
   readonly horizontalOverflow: number
+  readonly skeletonSpanHeight?: number
+  readonly usesSpaceBetween?: boolean
+}
+
+export interface SkeletonCoverageEvaluationInput {
+  readonly containerHeight: number
+  readonly skeletonCount: number
+  readonly skeletonSpanHeight: number
+  readonly usesSpaceBetween: boolean
+  readonly minVerticalCoverageRatio?: number
+  readonly forbidSpaceBetweenFakeFill?: boolean
+}
+
+/**
+ * Pure evaluator checking whether skeleton placeholders cover the configured fraction
+ * of their loading viewport and do not stretch sparse items via `justify-content: space-between`.
+ */
+export function evaluateSkeletonCoverageFindings(input: SkeletonCoverageEvaluationInput): string[] {
+  const findings: string[] = []
+  if (input.minVerticalCoverageRatio !== undefined && input.containerHeight > 0 && input.skeletonCount > 0) {
+    const ratio = input.skeletonSpanHeight / input.containerHeight
+    if (ratio < input.minVerticalCoverageRatio) {
+      findings.push(
+        `Skeleton vertical coverage ${(ratio * 100).toFixed(1)}% is below required ${(input.minVerticalCoverageRatio * 100).toFixed(0)}% of container height.`,
+      )
+    }
+  }
+  if (input.forbidSpaceBetweenFakeFill && input.usesSpaceBetween && input.skeletonCount <= 3) {
+    findings.push(
+      `Skeleton container uses justify-content: space-between with only ${input.skeletonCount} item(s), which stretches sparse shapes instead of mirroring real content density.`,
+    )
+  }
+  return findings
 }
 
 export interface SkeletonGeometryAuditOptions {
@@ -61,6 +94,10 @@ export interface SkeletonGeometryAuditOptions {
   skeletonSelector?: string
   /** Maximum allowed layout drift in CSS pixels. Defaults to `2`. */
   tolerancePx?: number
+  /** Optional minimum ratio (0..1, e.g. `0.8`) of container height spanned by visible skeletons. */
+  minVerticalCoverageRatio?: number
+  /** Reject `justify-content: space-between` containers stretching <= 3 sparse skeleton items. Defaults to `false`. */
+  forbidSpaceBetweenFakeFill?: boolean
   /** Callback that releases the held request / transitions loading -> loaded. */
   release: () => void | Promise<void>
   /** Maximum wait time for the skeleton -> content transition in ms. Defaults to `10000`. */
@@ -103,8 +140,17 @@ async function measureRegionFootprint(
         return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
       }
       const box = region.getBoundingClientRect()
+      const regionStyle = getComputedStyle(region)
       const skeletons = [...region.querySelectorAll(skelSel)].filter(isVisible)
       const contents = [...region.querySelectorAll(contentSel)].filter(isVisible)
+      let minTop = Number.POSITIVE_INFINITY
+      let maxBottom = Number.NEGATIVE_INFINITY
+      for (const el of skeletons) {
+        const r = el.getBoundingClientRect()
+        minTop = Math.min(minTop, r.top)
+        maxBottom = Math.max(maxBottom, r.bottom)
+      }
+      const skeletonSpanHeight = skeletons.length > 0 ? Math.max(0, maxBottom - minTop) : 0
       return {
         width: box.width,
         height: box.height,
@@ -113,6 +159,8 @@ async function measureRegionFootprint(
         skeletonCount: skeletons.length,
         contentCount: contents.length,
         horizontalOverflow: Math.max(0, region.scrollWidth - region.clientWidth),
+        skeletonSpanHeight,
+        usesSpaceBetween: regionStyle.justifyContent === 'space-between',
       }
     },
     { regionSel: regionSelector, skelSel: skeletonSelector, contentSel: contentSelector },
@@ -210,6 +258,16 @@ export async function skeletonGeometryAudit(
         `Region introduced horizontal overflow (before=${before.horizontalOverflow.toFixed(1)}px, after=${after.horizontalOverflow.toFixed(1)}px).`,
       )
     }
+    findings.push(
+      ...evaluateSkeletonCoverageFindings({
+        containerHeight: before.height,
+        skeletonCount: before.skeletonCount,
+        skeletonSpanHeight: before.skeletonSpanHeight ?? 0,
+        usesSpaceBetween: before.usesSpaceBetween ?? false,
+        minVerticalCoverageRatio: options.minVerticalCoverageRatio,
+        forbidSpaceBetweenFakeFill: options.forbidSpaceBetweenFakeFill,
+      }),
+    )
 
     return {
       before,

@@ -52,14 +52,18 @@ function hasTruthyBlockProp(attributes: ts.JsxAttributes): boolean {
   return true
 }
 
-function hasAllowedActionLayout(attributes: ts.JsxAttributes, allowed: ReadonlySet<string>): boolean {
+function getActionLayoutValue(attributes: ts.JsxAttributes): string | null {
   const attr = getJsxAttribute(attributes, 'data-action-layout')
-  if (!attr?.initializer) return false
-  const val = ts.isStringLiteral(attr.initializer)
+  if (!attr?.initializer) return null
+  return ts.isStringLiteral(attr.initializer)
     ? attr.initializer.text
     : ts.isJsxExpression(attr.initializer)
       ? getStaticStringLiteral(attr.initializer.expression)
       : null
+}
+
+function hasAllowedActionLayout(attributes: ts.JsxAttributes, allowed: ReadonlySet<string>): boolean {
+  const val = getActionLayoutValue(attributes)
   return val !== null && allowed.has(val)
 }
 
@@ -165,7 +169,9 @@ export function checkButtonLayoutFile(
 
   function inspectButton(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement, tag: string) {
     const attrs = node.attributes
-    if (hasAllowedActionLayout(attrs, allowedLayouts) || hasTruthyBlockProp(attrs)) return
+    const explicitLayout = getActionLayoutValue(attrs)
+    const isExplicitContent = explicitLayout === 'content'
+    if (!isExplicitContent && (hasAllowedActionLayout(attrs, allowedLayouts) || hasTruthyBlockProp(attrs))) return
 
     const stretchClass = findStretchingClass(attrs)
     if (stretchClass) {
@@ -173,7 +179,9 @@ export function checkButtonLayoutFile(
         rule: 'unintended-button-stretch',
         file: normalized,
         line: lineOfNode(sf, node),
-        message: `<${tag}> uses stretching class "${stretchClass}" without explicit data-action-layout="block"|"tile" or block prop`,
+        message: isExplicitContent
+          ? `<${tag}> declares data-action-layout="content" but still applies stretching class "${stretchClass}"`
+          : `<${tag}> uses stretching class "${stretchClass}" without explicit data-action-layout="block"|"tile" or block prop`,
       })
     }
 
@@ -183,7 +191,9 @@ export function checkButtonLayoutFile(
         rule: 'unintended-button-stretch',
         file: normalized,
         line: lineOfNode(sf, node),
-        message: `<${tag}> uses stretching inline style (${stretchStyle}) without explicit data-action-layout="block"|"tile" or block prop`,
+        message: isExplicitContent
+          ? `<${tag}> declares data-action-layout="content" but still applies stretching inline style (${stretchStyle})`
+          : `<${tag}> uses stretching inline style (${stretchStyle}) without explicit data-action-layout="block"|"tile" or block prop`,
       })
     }
   }
