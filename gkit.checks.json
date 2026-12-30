@@ -75,6 +75,7 @@
     "allowedDateTimeFiles": [
       "src/format/dateTime.ts",
       "src/format/relativeTime.ts",
+      "src/format/displayTimezone.ts",
       "src/format/index.ts"
     ],
     "disabledRules": [
@@ -141,6 +142,21 @@
     ]
   },
   "utilityExtraction": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "datetime": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "responsive": {
+    "exemptFiles": [
+      "src/checks/"
+    ]
+  },
+  "formValidation": {
     "exemptFiles": [
       "src/checks/"
     ]

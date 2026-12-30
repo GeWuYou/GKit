@@ -47,6 +47,7 @@ export {
 } from './AppListFilterToolbar.js'
 export { AppAppliedFilters, type AppAppliedFiltersProps, type AppliedFilterChip } from './AppAppliedFilters.js'
 export { AppTableColumnSettings, type AppTableColumnSettingsProps } from './AppTableColumnSettings.js'
+export { AppTableExpandButton, type AppTableExpandButtonProps } from './AppTableExpandButton.js'
 export {
   DEFAULT_TABLE_COLUMN_STORAGE_PREFIX,
   useTableColumnSettings,

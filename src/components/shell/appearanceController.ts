@@ -1,4 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import {
+  AUTO_TIMEZONE,
+  normalizeDisplayTimezonePreference,
+  type DisplayTimezonePreference,
+} from '../../format/displayTimezone.js'
 import type { WorkbenchUiLocale } from '../../provider/messages.js'
 import {
   applyAppearanceToElement,
@@ -23,6 +28,7 @@ export interface AppearanceControllerSnapshot<TAccent extends string = AccentPre
   pageTabsEnabled: boolean
   sidebarCollapsed: boolean
   locale: WorkbenchUiLocale
+  displayTimezone: DisplayTimezonePreference
 }
 
 export interface AppearanceControllerOptions<TAccent extends string = AccentPreset> {
@@ -36,6 +42,7 @@ export interface AppearanceControllerOptions<TAccent extends string = AccentPres
   defaultPageTabsEnabled?: boolean
   defaultSidebarCollapsed?: boolean
   defaultLocale?: WorkbenchUiLocale
+  defaultDisplayTimezone?: DisplayTimezonePreference
   /** Optional custom storage (defaults to `window.localStorage`). */
   storage?: Storage | null
   /** Target element for `data-theme`/`data-accent`/etc. Defaults to `document.documentElement`. */
@@ -65,6 +72,7 @@ export interface AppearanceController<TAccent extends string = AccentPreset> {
   setSidebarCollapsed: (collapsed: boolean) => void
   toggleSidebar: () => void
   setLocale: (locale: WorkbenchUiLocale) => void
+  setDisplayTimezone: (timezone: DisplayTimezonePreference) => boolean
   dispose: () => void
 }
 
@@ -125,6 +133,7 @@ export function createAppearanceController<TAccent extends string = AccentPreset
   const defaultPageTabsEnabled = options.defaultPageTabsEnabled ?? true
   const defaultSidebarCollapsed = options.defaultSidebarCollapsed ?? false
   const defaultLocale = options.defaultLocale ?? 'en'
+  const defaultDisplayTimezone = normalizeDisplayTimezonePreference(options.defaultDisplayTimezone) ?? AUTO_TIMEZONE
 
   const keys = {
     theme: `${prefix}_theme`,
@@ -134,15 +143,19 @@ export function createAppearanceController<TAccent extends string = AccentPreset
     pageTabs: `${prefix}_page_tabs_enabled`,
     sidebar: `${prefix}_sidebar_collapsed`,
     locale: `${prefix}_locale`,
+    displayTimezone: `${prefix}_display_timezone`,
   }
 
   const parseAccent = (raw: string | null): TAccent =>
     raw && (validAccents as readonly string[]).includes(raw) ? (raw as TAccent) : defaultAccent
+  const parseDisplayTimezone = (raw: string | null): DisplayTimezonePreference =>
+    normalizeDisplayTimezonePreference(raw) ?? defaultDisplayTimezone
 
   const initialTheme = parseThemeValue(safeGet(storage, keys.theme), defaultTheme)
   const savedPageTabs = safeGet(storage, keys.pageTabs)
   const savedSidebar = safeGet(storage, keys.sidebar)
   const savedLocale = safeGet(storage, keys.locale)
+  const savedDisplayTimezone = safeGet(storage, keys.displayTimezone)
 
   let snapshot: AppearanceControllerSnapshot<TAccent> = {
     theme: initialTheme,
@@ -153,6 +166,7 @@ export function createAppearanceController<TAccent extends string = AccentPreset
     pageTabsEnabled: savedPageTabs === null ? defaultPageTabsEnabled : savedPageTabs !== 'false',
     sidebarCollapsed: savedSidebar === null ? defaultSidebarCollapsed : savedSidebar === 'true',
     locale: savedLocale ?? detectInitialLocale(defaultLocale),
+    displayTimezone: parseDisplayTimezone(savedDisplayTimezone),
   }
 
   const listeners = new Set<() => void>()
@@ -198,7 +212,8 @@ export function createAppearanceController<TAccent extends string = AccentPreset
       next.density === previous.density &&
       next.pageTabsEnabled === previous.pageTabsEnabled &&
       next.sidebarCollapsed === previous.sidebarCollapsed &&
-      next.locale === previous.locale
+      next.locale === previous.locale &&
+      next.displayTimezone === previous.displayTimezone
     if (unchanged) return
 
     snapshot = next
@@ -242,6 +257,7 @@ export function createAppearanceController<TAccent extends string = AccentPreset
         sidebarCollapsed:
           safeGet(storage, keys.sidebar) === null ? defaultSidebarCollapsed : safeGet(storage, keys.sidebar) === 'true',
         locale: safeGet(storage, keys.locale) ?? detectInitialLocale(defaultLocale),
+        displayTimezone: parseDisplayTimezone(safeGet(storage, keys.displayTimezone)),
       })
       return
     }
@@ -268,6 +284,9 @@ export function createAppearanceController<TAccent extends string = AccentPreset
         break
       case keys.locale:
         update({ locale: event.newValue ?? detectInitialLocale(defaultLocale) })
+        break
+      case keys.displayTimezone:
+        update({ displayTimezone: parseDisplayTimezone(event.newValue) })
         break
     }
   }
@@ -322,6 +341,13 @@ export function createAppearanceController<TAccent extends string = AccentPreset
     setLocale: (locale) => {
       safeSet(storage, keys.locale, locale)
       update({ locale })
+    },
+    setDisplayTimezone: (timezone) => {
+      const normalized = normalizeDisplayTimezonePreference(timezone)
+      if (!normalized) return false
+      safeSet(storage, keys.displayTimezone, normalized)
+      update({ displayTimezone: normalized })
+      return true
     },
     dispose: () => {
       listeners.clear()

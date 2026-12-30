@@ -16,6 +16,17 @@ export {
   type DateTimeFormatOptions,
   type WallClockInstantOptions,
 } from './dateTime.js'
+export {
+  AUTO_TIMEZONE,
+  createDisplayTimezoneController,
+  normalizeDisplayTimezonePreference,
+  useDisplayTimezone,
+  type DisplayTimezoneController,
+  type DisplayTimezoneControllerOptions,
+  type DisplayTimezonePreference,
+  type DisplayTimezoneSnapshot,
+  type TimezoneStorageLike,
+} from './displayTimezone.js'
 export { formatRelativeTime, type RelativeTimeOptions } from './relativeTime.js'
 export {
   formatBytes,

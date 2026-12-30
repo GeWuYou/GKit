@@ -282,6 +282,10 @@ export {
   type AnsiSegment,
   type AppAnsiLogViewerProps,
 } from './AppAnsiLogViewer.js'
+export { AppFormDialog, type AppFormDialogProps, type AppFormDialogSize } from './AppFormDialog.js'
+export { AppPagedDialog, type AppPagedDialogProps } from './AppPagedDialog.js'
+export { AppCardCornerRibbon, type AppCardCornerRibbonProps, type CornerRibbonTone } from './AppCardCornerRibbon.js'
+export { AppMarqueeText, type AppMarqueeTextProps, type MarqueeMotionMode } from './AppMarqueeText.js'
 export {
   AppDateTimeRangePicker,
   composeDateTimeIso,

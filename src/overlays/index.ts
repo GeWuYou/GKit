@@ -26,6 +26,8 @@ export {
   type AppNotificationTone,
 } from '../components/ui/AppNotificationDrawer.js'
 export { AppNotificationTrigger, type AppNotificationTriggerProps } from '../components/ui/AppNotificationTrigger.js'
+export { AppFormDialog, type AppFormDialogProps, type AppFormDialogSize } from '../components/ui/AppFormDialog.js'
+export { AppPagedDialog, type AppPagedDialogProps } from '../components/ui/AppPagedDialog.js'
 export {
   AppDrawer,
   ConfirmDialog,

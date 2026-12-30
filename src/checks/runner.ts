@@ -10,6 +10,7 @@ import {
   type ButtonLayoutGovernanceOptions,
   type ButtonLayoutViolation,
 } from './buttonLayout.js'
+import { checkDatetimeGovernance, type DatetimeGovernanceOptions, type DatetimeViolation } from './datetime.js'
 import {
   checkDesignTokensGovernance,
   type DesignTokensGovernanceOptions,
@@ -21,6 +22,11 @@ import {
   type DialogFeedbackViolation,
 } from './dialogFeedback.js'
 import { checkFileSizeGovernance, type FileSizeGovernanceOptions, type FileSizeViolation } from './fileSize.js'
+import {
+  checkFormValidationGovernance,
+  type FormValidationGovernanceOptions,
+  type FormValidationViolation,
+} from './formValidation.js'
 import { checkI18nGovernance, type I18nGovernanceOptions, type I18nViolation } from './i18n.js'
 import {
   checkIdentifiersGovernance,
@@ -47,6 +53,7 @@ import {
   type PerformanceBudgetOptions,
   type PerformanceBudgetViolation,
 } from './performanceBudget.js'
+import { checkResponsiveGovernance, type ResponsiveGovernanceOptions, type ResponsiveViolation } from './responsive.js'
 import { runScrollbarGovernance, type ScrollbarGovernanceOptions, type ScrollbarViolation } from './scrollbar.js'
 import {
   runSelectLayoutGovernance,
@@ -83,6 +90,9 @@ export type CheckName =
   | 'browser-capability'
   | 'native-overlay'
   | 'utility-extraction'
+  | 'datetime'
+  | 'responsive'
+  | 'form-validation'
 
 export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'scrollbar',
@@ -104,6 +114,9 @@ export const ALL_CHECK_NAMES: readonly CheckName[] = [
   'browser-capability',
   'native-overlay',
   'utility-extraction',
+  'datetime',
+  'responsive',
+  'form-validation',
 ] as const
 
 export type GovernancePresetName = 'pre-build' | 'post-build' | 'all'
@@ -128,6 +141,9 @@ export const GOVERNANCE_PRESETS: Readonly<Record<GovernancePresetName, readonly 
     'browser-capability',
     'native-overlay',
     'utility-extraction',
+    'datetime',
+    'responsive',
+    'form-validation',
   ],
   'post-build': ['performance-budget', 'mock-exclusion'],
   all: ALL_CHECK_NAMES,
@@ -160,6 +176,9 @@ export interface GKitChecksConfig {
   browserCapability?: BrowserCapabilityGovernanceOptions
   nativeOverlay?: NativeOverlayGovernanceOptions
   utilityExtraction?: UtilityExtractionGovernanceOptions
+  datetime?: DatetimeGovernanceOptions
+  responsive?: ResponsiveGovernanceOptions
+  formValidation?: FormValidationGovernanceOptions
 }
 
 export interface GKitChecksReport {
@@ -182,6 +201,9 @@ export interface GKitChecksReport {
   browserCapability: BrowserCapabilityViolation[]
   nativeOverlay: NativeOverlayViolation[]
   utilityExtraction: UtilityExtractionViolation[]
+  datetime: DatetimeViolation[]
+  responsive: ResponsiveViolation[]
+  formValidation: FormValidationViolation[]
   results: Record<CheckName, GovernanceCheckViolation[]>
   totalViolations: number
 }
@@ -270,6 +292,15 @@ async function runSingleCheck(
         frontendRoot,
         mergeScopedOptions(sharedExempt, sharedFiles, config.utilityExtraction),
       )
+    case 'datetime':
+      return checkDatetimeGovernance(frontendRoot, mergeScopedOptions(sharedExempt, sharedFiles, config.datetime))
+    case 'responsive':
+      return checkResponsiveGovernance(frontendRoot, mergeScopedOptions(sharedExempt, sharedFiles, config.responsive))
+    case 'form-validation':
+      return checkFormValidationGovernance(
+        frontendRoot,
+        mergeScopedOptions(sharedExempt, sharedFiles, config.formValidation),
+      )
   }
 }
 
@@ -317,6 +348,9 @@ export async function runAllGovernanceChecks(
     browserCapability: results['browser-capability'] as BrowserCapabilityViolation[],
     nativeOverlay: results['native-overlay'] as NativeOverlayViolation[],
     utilityExtraction: results['utility-extraction'] as UtilityExtractionViolation[],
+    datetime: results.datetime as DatetimeViolation[],
+    responsive: results.responsive as ResponsiveViolation[],
+    formValidation: results['form-validation'] as FormValidationViolation[],
     results,
     totalViolations,
   }
